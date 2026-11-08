@@ -13,7 +13,6 @@ def main():
     parser = argparse.ArgumentParser(description='Crivo — JSON in/out; no interactive prompts')
     parser.add_argument('--db', default='.workspace/crivo.sqlite')
     sub = parser.add_subparsers(dest='command', required=True)
-    sub.add_parser('bootstrap-owner')
     sub.add_parser('methods')
     sub.add_parser('runs')
     create = sub.add_parser('create')
@@ -38,21 +37,14 @@ def main():
             p.add_argument('query_name')
     p = sub.add_parser('serve')
     p.add_argument('--port', type=int, default=8765)
-    p.add_argument('--auth-provider')
-    p.add_argument('--private', action='store_true')
-    p.add_argument('--host', default='127.0.0.1')
-    p.add_argument('--public-url')
     args = parser.parse_args()
     try:
         store = Store(args.db)
         command = args.command
         if command == 'serve':
-            serve(store, args.port, args.auth_provider, args.host, args.private, args.public_url)
+            serve(store, args.port)
             return
-        if command == 'bootstrap-owner':
-            from .accounts import Accounts
-            result = {'invite_token': Accounts(store).bootstrap(), 'expires_in_hours': 24}
-        elif command == 'methods': result = list(store.registry.methods.values())
+        if command == 'methods': result = list(store.registry.methods.values())
         elif command == 'runs': result = store.runs()
         elif command == 'create': result = store.create_run(args.name, read(args.config))
         elif command == 'records': result = store.records(args.run)

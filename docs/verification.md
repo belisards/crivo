@@ -1,14 +1,15 @@
-# Verification — Crivo 0.2, 2026-11-08
+# Core separation verification — 0.3
 
-- Thirteen unittest cases cover immutable snapshots, deduplication/provenance,
-  annotation conflicts, extension hooks, source validation, invite reuse/expiry,
-  password hashing, session security, rate limits, role checks, revocation,
-  authenticated attribution, origin protection and anonymous route denial.
-- Browser workflow checks cover create/import/annotate/reload/dedupe/restore and
-  new-version creation without changing the original run.
-- Private browser checks cover owner enrollment, administrator-issued invitation,
-  reviewer enrollment/restrictions, logout and redirect protection.
-- English/Portuguese landing screenshots and overflow checked at 1440, 768 and
-  390 px. Interface language changes without translating research content.
-- The original project's private research data and credentials are excluded from
-  both the source repository and hosted instance.
+The core runs without the private application installed. It creates review tables
+only, exposes no login/admin/enrollment routes, and binds only to loopback.
+Its only built-in search provider is OpenAlex. Core CI uses no credentials and
+never makes live API calls.
+
+Unit coverage includes preserved snapshots and decisions, deduplication, API
+validation, OpenAlex normalization/pagination, bounded retries, credential
+exclusion, zero-result provenance and refusal of incomplete imports. Browser
+checks cover review workflows and the named-query search interface.
+
+The separate instance integration suite verifies account policy on top of this
+same core HTTP class and Store. Application tests and assets are not shipped in
+the core wheel. No deployment is part of this change.

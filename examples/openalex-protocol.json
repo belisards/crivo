@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "method": "scoping",
+  "question": "How is political exposure investigated in social video recommendation studies?",
+  "pcc": {"population": "Users and audit accounts", "concept": "Political exposure", "context": "Video platforms"},
+  "criteria": {"evidence": "Qualitative, quantitative and mixed empirical evidence; relevant reviews as separate context evidence"},
+  "queries": [{
+    "name": "openalex-baseline-en",
+    "source": "openalex",
+    "language": "en",
+    "query": "\"political exposure\" AND recommendation",
+    "parameters": {
+      "filter": "from_publication_date:2020-01-01,to_publication_date:2026-11-01",
+      "sort": "publication_date:asc",
+      "per_page": 100,
+      "max_pages": 10,
+      "max_results": 1000
+    }
+  }],
+  "note": "Illustrative query; inspect scope and OpenAlex syntax before collecting research evidence."
+}

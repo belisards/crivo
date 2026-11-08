@@ -1,60 +1,58 @@
-# Architecture and extensions
+# Local core and downstream applications
 
-`core.py` owns transactions, run snapshots, provenance and append-only judgments.
-`dedupe.py` matches conservatively; `plugins.py` owns extension registration.
-`server.py` and `cli.py` adapt the same Store operations. `static/` is the UI.
-SQLite uses foreign keys and opaque UUID IDs. Imports are atomic.
+This package owns the review domain and local adapters. It has no account model,
+login routes, invitation management, promotional website, production deployment
+or application-specific imports. The only built-in provider is OpenAlex.
 
-Tables: runs (frozen config and hash), imports (raw input, source and executed
-query), records (metadata and reversible duplicate links), provenance (every
-source occurrence), annotations (history with supersedes links), events (audit).
-Identical raw records within a run share an ID but preserve all source
-occurrences. Dedupe never combines conflicting decisions. Restore a duplicate
-to review its history in the UI, or inspect the full export.
+- `core.py`: SQLite transactions, frozen runs, provenance and annotation history.
+- `dedupe.py`: conservative matching, without destructive record deletion.
+- `plugins.py`: methods and search registry, with explicit installed extensions.
+- `search.py`: provider-neutral SearchResult carrying records and retrieval evidence.
+- `openalex.py`: bounded Works queries, normalization and cursor pagination.
+- `server.py`, `cli.py`: local browser/API and JSON command adapters.
+- `static/`: bilingual local review interface, without accounts or landing pages.
 
-Application writes enforce immutability; direct SQLite edits can bypass it.
-Hashes are not signed attestations. In local mode, reviewer/actor fields are declared identity. In private mode,
-reviewer and authenticated_user_id are bound to the signed-in account.
-actor_type remains declared attribution. HTTPS deployment uses accounts.py.
+## Data model
 
-## Plugin contracts
+Runs freeze full configs/method manifests; imports preserve normalized/raw input;
+records have stable IDs and reversible links; provenance links every source
+occurrence; annotations preserve superseded judgments; events audit operations.
+`search_details` adds request parameters, raw response pages and completeness to
+search imports. This additive table opens existing schema-1 review databases
+without rewriting records, criteria or decisions. Old imports remain readable.
 
-Plugins are trusted installed Python code, never fetched from review configs.
-Register an entry point:
+No account tables are created by the core. Existing unrelated tables in a reused
+database are neither used nor dropped. Prefer distinct database files per product.
+Direct database access can bypass application immutability; hashes are not signed
+attestations. Local reviewer/actor fields are declared identities.
 
-```toml
-[project.entry-points."crivo.plugins"]
-my_extension = "my_extension:register"
-```
+## Python extension contract
 
-```python
-def register(registry):
-    registry.methods['my-method'] = manifest
-    registry.search['my-source'] = search
-    registry.auth['my-auth'] = authenticate
-```
+Install trusted Python packages exposing `crivo.plugins` entry points whose
+callable accepts a Registry. Register unique method IDs or search provider IDs.
+The core never downloads or installs code based on a review config.
 
-Method manifest requires `id`, `version`, `name`, `description`, `guidance`,
-`stages` (list), `decisions` (list), `exclusion_codes` (code → label), `fields`
-(list of criterion IDs). Reserved `excluir` requires code/quote. Assessments use
-`meets`, `fails`, `uncertain`. Existing runs keep their frozen manifest after
-plugin changes. The UI renders its fields and options. Use unique method IDs.
+Method manifests specify id/version/name/description/guidance, stages, decisions,
+exclusion_codes and criterion fields. `excluir` requires an active code and quote.
+Assessments use meets/fails/uncertain. Runs freeze their manifests.
 
-Search callable: `(query_definition: dict, config_snapshot: dict) -> list[dict]`.
-Records require title; authors, abstract, DOI and URL are text; year is integer
-or text. Extra metadata is retained. Providers enforce syntax, quotas and
-pagination and must fail on incomplete retrieval. Core stores the response and
-query. Execute explicitly with `crivo search RUN PROVIDER QUERY_NAME`.
-Keep credentials outside snapshots and exports.
+Search callable: `(query_definition, config_snapshot) -> SearchResult` or a list
+of record dictionaries for simple adapters. SearchResult includes `records`,
+`provenance` and `raw_pages`; the three are persisted atomically. Providers must
+raise on incomplete retrieval. The bundled OpenAlex connector enforces this.
+The example plugin demonstrates a custom method only; no second connector ships.
 
-Auth callable: `(headers: dict) -> bool`. Select using
-`crivo serve --auth-provider NAME`. It guards static assets and API routes.
-It does not implement roles, login forms, sessions or attribution binding.
-External binding requires built-in invite-only mode plus an HTTPS public URL.
-An optional authentication hook adds another guard; it does not replace accounts.
+## HTTP composition contract
 
-`examples/plugin/` is an installable offline example with a second method,
-synthetic search and deny-all auth. Install into a virtual environment and
-restart. Its method appears in the selector. Uninstalling does not invalidate
-snapshots. Future schema changes must ship explicit migrations; this release
-uses schema version 1.
+`handler(store)` returns a request-handler class. A downstream application may
+subclass it to override `before_request(path)`, `get_extra(path)`,
+`post_extra(path, data)`, `allowed_hosts()`, `allowed_origins()`,
+`annotation_data(data)` and `static(filename)`. Extra handlers return True when
+they have sent a response. `before_request` returns False when access is denied.
+Origin/JSON checks happen before POST extension routes are called.
+
+The local `serve()` always binds to 127.0.0.1. A downstream service owns any other
+binding, authentication, sessions, proxy trust and deployment policy. The private
+application consumes these adapters and Store; it must not fork the review engine.
+Core changes should be checked against that application's integration suite
+before upgrading its pinned core dependency.

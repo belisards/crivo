@@ -6,6 +6,7 @@ Base: `http://127.0.0.1:8765`. POST requires `application/json`. Errors return
 | Method | Route | Request / response |
 |---|---|---|
 | GET | /api/methods | installed manifests |
+| GET | /api/providers | installed search providers (OpenAlex by default) |
 | GET | /api/runs | runs and snapshots |
 | POST | /api/runs | `{name, config}` → run |
 | GET | /api/runs/RUN/records | records, provenance and history |
@@ -35,3 +36,7 @@ Example agent annotation:
  "actor_type":"agent","rationale":"Publication status needs verification.",
  "checks":{"publication":"uncertain"},"expected_previous":null}
 ```
+
+The core has no session, login, invitation or administration endpoints. `/` and
+`/app` serve the local review workspace. Search imports include `search` metadata
+and `raw_pages` in exports when supplied by a provider.

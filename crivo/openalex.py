@@ -1,0 +1,140 @@
+"""Bounded OpenAlex Works search. Never silently imports an incomplete retrieval."""
+import json
+import os
+import time
+from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from .search import SearchResult
+
+ENDPOINT = 'https://api.openalex.org/works'
+
+def abstract_text(index):
+    if not isinstance(index, dict):
+        return ''
+    words = {}
+    for word, positions in index.items():
+        if not isinstance(word, str) or not isinstance(positions, list):
+            raise ValueError('OpenAlex returned a malformed abstract index')
+        for position in positions:
+            if not isinstance(position, int) or not 0 <= position <= 100000:
+                raise ValueError('OpenAlex returned an invalid abstract position')
+            words[position] = word
+    return ' '.join(words[p] for p in sorted(words))
+
+def normalize(work):
+    if not isinstance(work, dict) or not isinstance(work.get('id'), str):
+        raise ValueError('OpenAlex returned a record without an ID')
+    return {
+        'title': work.get('title') or work.get('display_name') or '[Untitled OpenAlex work]',
+        'abstract': abstract_text(work.get('abstract_inverted_index')),
+        'authors': '; '.join(a.get('author', {}).get('display_name') or '' for a in work.get('authorships', []) if isinstance(a, dict)),
+        'year': work.get('publication_year') or '',
+        'doi': work.get('doi') or '',
+        'url': work['id'],
+        'openalex_id': work['id'],
+        'publication_date': work.get('publication_date'),
+        'type': work.get('type'),
+        'language': work.get('language'),
+    }
+
+class OpenAlex:
+    def __init__(self, fetch=None, sleep=time.sleep):
+        self.fetch = fetch or self.fetch_json
+        self.sleep = sleep
+
+    @staticmethod
+    def fetch_json(url, headers):
+        with urlopen(Request(url, headers=headers), timeout=30) as response:
+            return json.load(response)
+
+    def request(self, url, headers):
+        for attempt in range(3):
+            try:
+                return self.fetch(url, headers)
+            except HTTPError as exc:
+                code = exc.code
+                retry = exc.headers.get('Retry-After', '2') if exc.headers else '2'
+                exc.close()
+                if code in (429, 500, 502, 503, 504) and attempt < 2:
+                    try: delay = max(1, float(retry))
+                    except ValueError: delay = 2 ** (attempt + 1)
+                    if delay <= 30:
+                        self.sleep(delay); continue
+                if code in (401, 403):
+                    raise ValueError('OpenAlex authentication failed. Set OPENALEX_API_KEY in the local environment.') from None
+                if code == 429:
+                    raise ValueError('OpenAlex rate/budget limit reached. Wait before retrying; nothing was imported.') from None
+                raise ValueError(f'OpenAlex request failed (HTTP {code}); nothing was imported.') from None
+            except (URLError, TimeoutError, OSError, json.JSONDecodeError):
+                raise ValueError('OpenAlex connection or response error; nothing was imported.') from None
+
+    def __call__(self, query, config):
+        if query.get('source') != 'openalex':
+            raise ValueError('The OpenAlex connector requires query source=openalex')
+        text = query.get('query')
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError('OpenAlex query must be non-empty text')
+        options = query.get('parameters', {})
+        if not isinstance(options, dict) or set(options) - {'filter', 'sort', 'per_page', 'max_pages', 'max_results'}:
+            raise ValueError('OpenAlex supports filter, sort, per_page, max_pages and max_results parameters only')
+        limits = {'per_page': (100, 100), 'max_pages': (10, 100), 'max_results': (1000, 10000)}
+        parsed = {}
+        for name, (default, upper) in limits.items():
+            value = options.get(name, default)
+            if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= upper:
+                raise ValueError(f'{name} must be an integer between 1 and {upper}')
+            parsed[name] = value
+        for name in ('filter', 'sort'):
+            if name in options and not isinstance(options[name], str):
+                raise ValueError(f'OpenAlex {name} must be text')
+        key = os.environ.get('OPENALEX_API_KEY', '').strip()
+        headers = {'User-Agent': 'Crivo/0.3 (local literature review)', 'Accept': 'application/json'}
+        if key:
+            headers['Authorization'] = 'Bearer ' + key
+        params = {'search': text, 'per_page': parsed['per_page']}
+        params.update({k: options[k] for k in ('filter', 'sort') if options.get(k)})
+        cursor, seen_cursors, seen_ids = '*', set(), set()
+        records, pages = [], []
+        total = None
+        started = datetime.now(timezone.utc).isoformat()
+        for number in range(1, parsed['max_pages'] + 1):
+            if cursor in seen_cursors:
+                raise ValueError('OpenAlex repeated a cursor; nothing was imported.')
+            seen_cursors.add(cursor)
+            request_params = {**params, 'cursor': cursor}
+            url = ENDPOINT + '?' + urlencode(request_params)
+            data = self.request(url, headers)
+            if not isinstance(data, dict) or not isinstance(data.get('results'), list) or not isinstance(data.get('meta'), dict):
+                raise ValueError('OpenAlex returned malformed results; nothing was imported.')
+            count = data['meta'].get('count')
+            if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+                raise ValueError('OpenAlex returned an invalid result count')
+            if total is None: total = count
+            if count != total:
+                raise ValueError('OpenAlex result count changed during retrieval. Retry in a new execution.')
+            if total > parsed['max_results'] or total > parsed['per_page'] * parsed['max_pages']:
+                raise ValueError(f'OpenAlex reports {total} results, exceeding the frozen retrieval limits. Narrow the query or create a run with higher limits; nothing was imported.')
+            pages.append({'request': request_params, 'response': data})
+            for raw in data['results']:
+                record = normalize(raw)
+                if record['openalex_id'] in seen_ids:
+                    raise ValueError('OpenAlex repeated a work across pages; nothing was imported.')
+                seen_ids.add(record['openalex_id']); records.append(record)
+            if len(records) > total:
+                raise ValueError('OpenAlex returned more records than its declared count')
+            if len(records) == total:
+                return SearchResult(records, {
+                    'provider': 'openalex', 'endpoint': ENDPOINT, 'query_name': query['name'],
+                    'parameters': params, 'limits': parsed, 'started': started,
+                    'finished': datetime.now(timezone.utc).isoformat(), 'pages': len(pages),
+                    'reported_count': total, 'retrieved_count': len(records), 'complete': True,
+                }, pages)
+            cursor = data['meta'].get('next_cursor')
+            if not cursor or not data['results']:
+                raise ValueError('OpenAlex ended before all records were retrieved; nothing was imported.')
+            if not key:
+                raise ValueError('OpenAlex cursor pagination requires OPENALEX_API_KEY. Set it locally and retry; nothing was imported.')
+            self.sleep(1)
+        raise ValueError('OpenAlex page limit reached; nothing was imported.')

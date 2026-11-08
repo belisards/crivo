@@ -1,7 +1,0 @@
-.git
-.venv
-.workspace
-*.egg-info
-__pycache__
-build
-.env

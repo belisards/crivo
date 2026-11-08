@@ -12,3 +12,7 @@ Never put credentials in configs, logs or exports.
 
 Keep domain logic separate from adapters. Test history preservation, conflicts
 and run isolation when changing storage. Do not commit .workspace or private data.
+
+Keep this repository local-first. Only OpenAlex ships as a built-in connector.
+Accounts, invitation policy, landing pages and deployment belong in the separate
+application package. Never introduce a core dependency on that application.

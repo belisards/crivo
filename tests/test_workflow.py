@@ -100,6 +100,21 @@ class Workflow(unittest.TestCase):
             self.assertEqual(exc.exception.code,400)
             exc.exception.close()
         finally: server.shutdown();server.server_close();thread.join()
+    def test_core_has_no_account_routes_or_tables(self):
+        server = ThreadingHTTPServer(('127.0.0.1',0),handler(self.store))
+        thread = threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        base=f'http://127.0.0.1:{server.server_port}'
+        try:
+            for path in ['/login','/api/session','/api/admin','/landing.css']:
+                with self.assertRaises(HTTPError) as exc: urlopen(base+path)
+                self.assertEqual(exc.exception.code,404);exc.exception.close()
+            with self.assertRaises(HTTPError) as exc:
+                urlopen(Request(base+'/api/invite',data=b'{}',headers={'Content-Type':'application/json'}))
+            self.assertEqual(exc.exception.code,404);exc.exception.close()
+            with self.store.connect() as db:
+                tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            self.assertFalse(tables & {'users','sessions','invites','attempts'})
+        finally: server.shutdown();server.server_close();thread.join()
     def test_empty_search_and_query_validation(self):
         result = self.store.import_records(self.run, 'empty-source', 'nothing matches', [])
         self.assertEqual(result['received'], 0)
@@ -108,14 +123,4 @@ class Workflow(unittest.TestCase):
         with self.assertRaises(ValueError): self.store.create_run('invalid', self.config)
         self.config['queries'] = [{'name':'same','source':'s','query':'q'}]*2
         with self.assertRaises(ValueError): self.store.create_run('duplicate-query', self.config)
-    def test_auth_hook(self):
-        server = ThreadingHTTPServer(('127.0.0.1',0),handler(self.store,lambda headers: headers.get('Authorization')=='Bearer fixture'))
-        thread = threading.Thread(target=server.serve_forever,daemon=True);thread.start()
-        url=f'http://127.0.0.1:{server.server_port}/api/runs'
-        try:
-            with self.assertRaises(HTTPError) as exc: urlopen(url)
-            self.assertEqual(exc.exception.code,401)
-            exc.exception.close()
-            with urlopen(Request(url,headers={'Authorization':'Bearer fixture'})) as response: self.assertEqual(len(json.load(response)),1)
-        finally: server.shutdown();server.server_close();thread.join()
 if __name__=='__main__': unittest.main()

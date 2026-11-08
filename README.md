@@ -1,15 +1,11 @@
-# Crivo
+# Crivo core
 
-Repository temporarily private. The Crivo rename has not been deployed.
+**A local literature-review toolkit.** Run it on your own computer, with a
+browser interface, a JSON CLI/API, and OpenAlex as the only built-in search
+connector. Python 3.11+, MIT licensed, no runtime dependencies.
 
-A local-first, modular literature review workspace for researchers and AI agents.
-Named runs freeze questions, criteria, query definitions and method versions.
-A browser interface supports screening, evidence quotes and annotation history.
-The same operations are available through Python, a JSON CLI and HTTP.
-
-Fresh implementation inspired by Adriano Belisario's scoping-review workflow.
-MIT licensed. No runtime dependencies or telemetry. Optional invite-only accounts.
-Python 3.11 or later is required.
+The repository is **private for now**. It contains the reusable core, not the
+owner's hosted application or research data. [Leia em português](README.pt-BR.md).
 
 ## Start locally
 
@@ -17,40 +13,45 @@ Python 3.11 or later is required.
 python -m crivo serve
 ```
 
-Open <http://127.0.0.1:8765> for the bilingual homepage, then enter the workspace
-at `/app`. Create a run, edit the JSON parameters, and import
-`examples/records.json`. Example papers are synthetic, not research findings.
-Data stays in `.workspace/crivo.sqlite`. To install the CLI:
+Open <http://127.0.0.1:8765>. The review workspace opens directly, without login.
+The server binds only to `127.0.0.1`. It has no remote-host flag or account system.
+Local data defaults to `.workspace/crivo.sqlite` and is ignored by Git.
+
+Optional installation:
 
 ```sh
 python -m venv .venv
-.venv/bin/pip install -e .
+.venv/bin/python -m pip install -e .
 .venv/bin/crivo serve
 ```
 
-## Capabilities
+## What belongs in the core
 
-- Named, versioned runs with SHA-256 snapshots of question, criteria, PCC, source
-  queries and complete method manifest. Revision creates a new run.
-- The built-in scoping method uses `avancar`, `incerto`, `contexto`, `excluir`,
-  and title/abstract and full-text stages. Installed methods appear in the UI.
-- Criterion checks, reviewer, rationale, quote, page/section and notes. Exclusions
-  require reason codes and evidence. Revisions append; stale writes fail.
-- Conservative DOI or title/year deduplication, preview, reversible links and
-  similar-title candidates. Original records and annotations remain intact.
-- Agent-friendly stable IDs, JSON input/output, structured errors, concurrency
-  checks and complete exports with raw source records.
-- English and Portuguese interface, homepage and account flows. Research text is preserved verbatim.
-- Invite-only accounts, administrator invitations, member revocation and secure sessions.
-- Entry points for methods, search and authentication, separate from the core.
+- Named, versioned runs freezing questions, PCC, criteria, queries and methods.
+- The scoping-review workflow: advance, uncertain, context and exclude; title/
+  abstract and full-text stages, evidence quotes and preserved decision history.
+- Conservative deduplication with preview, reversible links and source provenance.
+- Local English/Portuguese annotation UI, JSON import, complete audit exports.
+- OpenAlex search with explicit request limits, cursor pagination, raw responses
+  and provenance. Incomplete retrievals never silently become imported datasets.
+- Python API, JSON CLI/HTTP API and method/search extension contracts for agents
+  and downstream applications. Credentials never belong in protocol snapshots.
 
-## CLI workflow
+**Outside the core:** user accounts, invitations, login providers, hosted landing
+pages, deployment configuration, access-control policy, and private instance data.
+Those belong in a separate application that depends on this package.
+
+## OpenAlex
+
+Create a run from `examples/openalex-protocol.json` or edit the parameters in the
+UI. Use **Search OpenAlex** to execute its named query explicitly. Configure
+`OPENALEX_API_KEY` in your local environment for pagination; never paste it into
+the protocol, export or repository. You do not need a Crivo account.
 
 ```sh
-python -m crivo create 'pilot-2026' examples/protocol.json
-python -m crivo runs
-# Replace RUN and RECORD with returned IDs:
-python -m crivo import RUN examples/records.json --source synthetic-demo --query 'illustrative query'
+python -m crivo create 'pilot' examples/openalex-protocol.json
+# Substitute the returned ID for RUN:
+python -m crivo search RUN openalex openalex-baseline-en
 python -m crivo dedupe RUN
 python -m crivo dedupe RUN --apply
 python -m crivo records RUN
@@ -58,61 +59,51 @@ python -m crivo annotate RUN RECORD examples/annotation.json
 python -m crivo export RUN > export.json
 ```
 
-Use `--db PATH` before the subcommand to select another workspace. Failures write
-JSON to stderr and exit nonzero. There are no interactive prompts.
+Default limits: 100 results/page, 10 pages, 1,000 results. Exceeding a frozen limit
+fails before importing; narrow the query or create a revised run. This protects
+against presenting a capped collection as a complete search. Retries are bounded.
+See [connector behavior and API sources](docs/openalex.md).
 
-## Scope and limits
+To work offline, import `examples/records.json` (synthetic demonstration data):
 
-The scoping method is an adaptation, not a claim of JBI/PRISMA compliance.
-Qualitative evidence is eligible; missing information is uncertainty; relevant
-reviews remain context evidence. Avançar means proceed to full text, not final
-inclusion. Counts describe screening activity, not a PRISMA flow diagram.
-Full-text annotations use quotes/page references rather than a PDF viewer.
-Agent judgments are labeled and need human review under your protocol.
+```sh
+python -m crivo import RUN examples/records.json --source synthetic-demo
+```
 
-Core imports JSON. RIS/BibTeX importers, search connectors, PDF viewers and
-synthesis can be separate modules. The example plugin is an offline demonstrator.
-No paid searches or external retrieval occur automatically. Local mode binds to
-loopback. The included Docker deployment uses invite-only mode behind HTTPS.
-Invited users share the same workspace; there is no per-project access control.
-Deduplication is
-quadratic and intended for small to medium collections. HTTP imports have a
-10 MB limit. Back up SQLite with the app stopped; audit exports are portable
-but are not currently a database-restore format.
+Use `--db PATH` before the subcommand for another workspace. CLI failures return
+JSON on stderr and a nonzero status. Search never starts merely by opening a run.
 
-## Develop
+## Core versus application
+
+| Crivo core, this repository | Separate private application |
+|---|---|
+| Runs on a local workstation | May later run as a hosted service |
+| No accounts; localhost only | Authentication and invitation policy |
+| Review domain, data and local UI | Instance homepage and account UI |
+| OpenAlex built in | Additional instance-specific integrations |
+| Method/search and HTTP extension contracts | Depends on core; no copied review engine |
+| Generic examples and tests | Private configuration and deployment |
+
+The dependency points one way: **application → core**. The core never imports
+application code or creates account tables. See [architecture](docs/architecture.md).
+
+## Development and limits
 
 ```sh
 python -m unittest discover -s tests -v
 ```
 
-See [extensions](docs/architecture.md), [API](docs/api.md),
-[agent instructions](AGENTS.md) and [contributing](CONTRIBUTING.md).
-CI runs on Python 3.11–3.14. The UI requires no build step.
-
-Optional browser verification (isolated temporary database):
+Optional browser checks use Playwright with a locally installed Chromium:
 
 ```sh
-.venv/bin/pip install playwright
+.venv/bin/python -m pip install playwright
 PYTHONPATH=. CHROMIUM=/usr/bin/chromium .venv/bin/python tests/browser_smoke.py
+PYTHONPATH=. CHROMIUM=/usr/bin/chromium .venv/bin/python tests/search_browser.py
 ```
 
-To try the extension contract locally:
-
-```sh
-.venv/bin/pip install -e examples/plugin
-# Restart the app; Example evidence mapping appears as a method.
-```
-
-## Private hosting
-
-See [deployment and account administration](docs/deployment.md). The public
-homepage and open-source code are separate from private runtime data. The hosted
-instance starts empty; no sample papers or researcher data are published.
-
-- Private repository: <https://github.com/belisards/crivo>
-- [Leia em português](README.pt-BR.md)
-
-```sh
-PYTHONPATH=. CHROMIUM=/usr/bin/chromium .venv/bin/python tests/private_browser.py
-```
+See [API](docs/api.md), [agent instructions](AGENTS.md), [contributing](CONTRIBUTING.md).
+This is an adapted scoping workflow, not automatic JBI/PRISMA compliance. Missing
+information is uncertainty, and advancing to full text is not final inclusion.
+Annotations use quotes and page references, not a PDF viewer. Deduplication is
+quadratic. HTTP imports are limited to 10 MB. Back up SQLite with the app stopped
+or SQLite's backup API. Audit exports are not a database-restore format.

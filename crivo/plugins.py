@@ -14,8 +14,8 @@ SCOPING = {
 class Registry:
     def __init__(self):
         self.methods = {"scoping": SCOPING}
-        self.search = {}
-        self.auth = {}
+        from .openalex import OpenAlex
+        self.search = {'openalex': OpenAlex()}
 
     def load(self):
         for ep in entry_points(group="crivo.plugins"):

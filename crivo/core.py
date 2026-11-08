@@ -8,6 +8,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from .plugins import Registry
 from .dedupe import classify
+from .search import SearchResult
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
@@ -33,6 +34,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, created TEXT NOT NULL, snapshot TEXT NOT NULL, hash TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), data TEXT NOT NULL, fingerprint TEXT NOT NULL, duplicate_of TEXT REFERENCES records(id), duplicate_reason TEXT, UNIQUE(run_id,fingerprint));
             CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), created TEXT NOT NULL, source TEXT NOT NULL, query TEXT NOT NULL, raw TEXT NOT NULL, hash TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS search_details(import_id TEXT PRIMARY KEY REFERENCES imports(id), provenance TEXT NOT NULL, raw_pages TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS provenance(record_id TEXT REFERENCES records(id), import_id TEXT REFERENCES imports(id), position INTEGER, PRIMARY KEY(import_id,position));
             CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id), created TEXT NOT NULL, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, run_id TEXT REFERENCES runs(id), created TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
@@ -93,7 +95,7 @@ class Store:
                 raise ValueError('Run not found')
             return self.unpack_run(r)
 
-    def import_records(self, rid, source, query, records):
+    def import_records(self, rid, source, query, records, search_result=None):
         self.run(rid)
         required(source, 'source')
         if not isinstance(query, str) or not isinstance(records, list):
@@ -111,6 +113,8 @@ class Store:
         added = 0
         with self.connect() as db:
             db.execute('INSERT INTO imports VALUES(?,?,?,?,?,?,?)', (iid, rid, stamp(), source, query, encode(records), digest(records)))
+            if search_result is not None:
+                db.execute('INSERT INTO search_details VALUES(?,?,?)', (iid, encode(search_result.provenance), encode(search_result.raw_pages)))
             for index, record in enumerate(records):
                 fp = digest(record)
                 existing = db.execute('SELECT id FROM records WHERE run_id=? AND fingerprint=?', (rid, fp)).fetchone()
@@ -204,6 +208,11 @@ class Store:
     def export(self, rid):
         with self.connect() as db:
             imports = [{**dict(i), 'raw': json.loads(i['raw'])} for i in db.execute('SELECT * FROM imports WHERE run_id=?', (rid,))]
+            for item in imports:
+                details = db.execute('SELECT provenance,raw_pages FROM search_details WHERE import_id=?', (item['id'],)).fetchone()
+                if details:
+                    item['search'] = json.loads(details['provenance'])
+                    item['raw_pages'] = json.loads(details['raw_pages'])
             events = [{**dict(e), 'data': json.loads(e['data'])} for e in db.execute('SELECT * FROM events WHERE run_id=? ORDER BY id', (rid,))]
         return {'schema_version': 1, 'run': self.run(rid), 'records': self.records(rid), 'imports': imports, 'events': events}
 
@@ -215,4 +224,7 @@ class Store:
         if not query:
             raise ValueError('Named query not found')
         result = self.registry.search[provider](query, run['snapshot'])
+        if isinstance(result, SearchResult):
+            imported = self.import_records(rid, query['source'], query['query'], result.records, result)
+            return {**imported, 'search': result.provenance}
         return self.import_records(rid, query['source'], query['query'], result)
