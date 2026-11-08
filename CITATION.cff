@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: If you use Crivo in your research, please cite it as below.
+title: 'Crivo: local-first, auditable literature reviews for humans and AI agents'
+type: software
+authors:
+  - name: Crivo contributors
+repository-code: https://github.com/belisards/crivo
+license: MIT
+keywords:
+  - literature review
+  - scoping review
+  - systematic review
+  - research software

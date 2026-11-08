@@ -25,6 +25,14 @@ without rewriting records, criteria or decisions. Old imports remain readable.
 
 No account tables are created by the core. Existing unrelated tables in a reused
 database are neither used nor dropped. Prefer distinct database files per product.
+The schema is versioned with SQLite's `user_version`. `MIGRATIONS` in `core.py`
+is an append-only list; opening a database applies the missing steps in order and
+refuses a database written by a newer Crivo. The database uses WAL mode, so keep
+the `-wal`/`-shm` files with it, or use `crivo backup` for a consistent copy.
+
+Domain errors (`crivo.errors`) subclass `ValueError`: `NotFound` maps to HTTP 404,
+`Conflict` to 409, other `CrivoError`s to 400.
+
 Direct database access can bypass application immutability; hashes are not signed
 attestations. Local reviewer/actor fields are declared identities.
 
@@ -52,6 +60,10 @@ subclass it to override `before_request(path)`, `get_extra(path)`,
 `annotation_data(data)` and `static(filename)`. Extra handlers return True when
 they have sent a response. `before_request` returns False when access is denied.
 Origin/JSON checks happen before POST extension routes are called.
+
+The browser interface is plain JavaScript with no build step. Downstream pages may
+call the globals `$`, `esc`, `api`, `safe`, `view` and `notice`, and may define
+`EXTRA_PT` (a string map) before `i18n.js` loads to add Portuguese translations.
 
 The local `serve()` always binds to 127.0.0.1. A downstream service owns any other
 binding, authentication, sessions, proxy trust and deployment policy. The private
