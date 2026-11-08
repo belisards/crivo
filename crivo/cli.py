@@ -35,6 +35,12 @@ def main():
         if command == 'search':
             p.add_argument('provider')
             p.add_argument('query_name')
+    p = sub.add_parser('attach')
+    p.add_argument('run')
+    p.add_argument('record')
+    p.add_argument('file')
+    p.add_argument('--source', required=True)
+    p.add_argument('--note', default='')
     p = sub.add_parser('serve')
     p.add_argument('--port', type=int, default=8765)
     args = parser.parse_args()
@@ -54,6 +60,9 @@ def main():
         elif command == 'import': result = store.import_records(args.run, args.source, args.query, read(args.file))
         elif command == 'annotate': result = store.annotate(args.run, args.record, read(args.file))
         elif command == 'search': result = store.search(args.run, args.provider, args.query_name)
+        elif command == 'attach':
+            with open(args.file, 'rb') as file:
+                result = store.attach_document(args.run, args.record, args.file, file.read(), args.source, args.note)
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except (ValueError, KeyError, TypeError, OSError, sqlite3.IntegrityError) as exc:
         print(json.dumps({'error': str(exc)}), file=sys.stderr)

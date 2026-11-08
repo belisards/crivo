@@ -71,6 +71,11 @@ def handler(store):
                         return self.reply(200, sorted(store.registry.search))
                     if path == '/api/runs':
                         return self.reply(200, store.runs())
+                    if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents':
+                        meta, content = store.document(parts[2], parts[4])
+                        kind = 'application/pdf' if meta['media_type'] == 'application/pdf' else 'text/plain; charset=utf-8'
+                        safe_name = ''.join(c if c.isalnum() or c in '._-' else '_' for c in meta['filename'])
+                        return self.reply(200, content, kind, {'Content-Disposition': f'inline; filename="{safe_name}"'})
                     if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                         rid, operation = parts[2:]
                         if operation == 'records': return self.reply(200, store.records(rid))

@@ -123,4 +123,37 @@ class Workflow(unittest.TestCase):
         with self.assertRaises(ValueError): self.store.create_run('invalid', self.config)
         self.config['queries'] = [{'name':'same','source':'s','query':'q'}]*2
         with self.assertRaises(ValueError): self.store.create_run('duplicate-query', self.config)
+    def test_full_text_documents_are_hashed_scoped_and_served(self):
+        self.load()
+        rid = self.store.records(self.run)[0]['id']
+        pdf = b'%PDF-1.4 fixture'
+        doc = self.store.attach_document(self.run, rid, '/tmp/S-001.pdf', pdf, 'manual retrieval', 'Publisher version')
+        self.assertEqual(doc['filename'], 'S-001.pdf')
+        self.assertTrue(self.store.attach_document(self.run, rid, 'copy.pdf', pdf, 'again')['existing'])
+        for name, content in [('fake.pdf', b'<html>'), ('paper.docx', b'x'), ('empty.txt', b'')]:
+            with self.assertRaises(ValueError): self.store.attach_document(self.run, rid, name, content, 'manual')
+        other = self.store.create_run('other', self.config)['id']
+        with self.assertRaises(ValueError): self.store.attach_document(other, rid, 'a.pdf', pdf, 'manual')
+        with self.assertRaises(ValueError): self.store.document(other, doc['id'])
+        record = next(r for r in self.store.records(self.run) if r['id'] == rid)
+        self.assertEqual([d['id'] for d in record['documents']], [doc['id']])
+        self.assertEqual(self.store.document(self.run, doc['id'])[1], pdf)
+        self.assertIn('document_attached', [e['kind'] for e in self.store.export(self.run)['events']])
+        xml = self.store.attach_document(self.run, rid, 'S-001.xml', b'<article><script>x</script></article>', 'Europe PMC')
+        server = ThreadingHTTPServer(('127.0.0.1',0),handler(self.store))
+        thread = threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        base=f'http://127.0.0.1:{server.server_port}/api/runs/{self.run}/documents/'
+        try:
+            with urlopen(base+doc['id']) as response:
+                self.assertEqual(response.read(), pdf)
+                self.assertEqual(response.headers['Content-Type'], 'application/pdf')
+            with urlopen(base+xml['id']) as response:
+                self.assertTrue(response.headers['Content-Type'].startswith('text/plain'))
+        finally: server.shutdown();server.server_close();thread.join()
+    def test_active_stage_and_language_code(self):
+        self.assertIn('E09', SCOPING['exclusion_codes'])
+        self.config['active_stage'] = 'full_text'
+        self.assertEqual(self.store.create_run('full text', self.config)['snapshot']['active_stage'], 'full_text')
+        self.config['active_stage'] = 'extraction'
+        with self.assertRaises(ValueError): self.store.create_run('bad stage', self.config)
 if __name__=='__main__': unittest.main()
