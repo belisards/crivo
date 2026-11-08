@@ -13,8 +13,9 @@ occurrences. Dedupe never combines conflicting decisions. Restore a duplicate
 to review its history in the UI, or inspect the full export.
 
 Application writes enforce immutability; direct SQLite edits can bypass it.
-Hashes are not signed attestations. Reviewer/actor fields are declared identity,
-not authentication. Keep the server on its default loopback interface.
+Hashes are not signed attestations. In local mode, reviewer/actor fields are declared identity. In private mode,
+reviewer and authenticated_user_id are bound to the signed-in account.
+actor_type remains declared attribution. HTTPS deployment uses accounts.py.
 
 ## Plugin contracts
 
@@ -22,7 +23,7 @@ Plugins are trusted installed Python code, never fetched from review configs.
 Register an entry point:
 
 ```toml
-[project.entry-points."reviewloom.plugins"]
+[project.entry-points."colmeia.plugins"]
 my_extension = "my_extension:register"
 ```
 
@@ -43,13 +44,14 @@ Search callable: `(query_definition: dict, config_snapshot: dict) -> list[dict]`
 Records require title; authors, abstract, DOI and URL are text; year is integer
 or text. Extra metadata is retained. Providers enforce syntax, quotas and
 pagination and must fail on incomplete retrieval. Core stores the response and
-query. Execute explicitly with `reviewloom search RUN PROVIDER QUERY_NAME`.
+query. Execute explicitly with `colmeia search RUN PROVIDER QUERY_NAME`.
 Keep credentials outside snapshots and exports.
 
 Auth callable: `(headers: dict) -> bool`. Select using
-`reviewloom serve --auth-provider NAME`. It guards static assets and API routes.
+`colmeia serve --auth-provider NAME`. It guards static assets and API routes.
 It does not implement roles, login forms, sessions or attribution binding.
-The server remains loopback-only with auth enabled.
+External binding requires built-in invite-only mode plus an HTTPS public URL.
+An optional authentication hook adds another guard; it does not replace accounts.
 
 `examples/plugin/` is an installable offline example with a second method,
 synthetic search and deny-all auth. Install into a virtual environment and

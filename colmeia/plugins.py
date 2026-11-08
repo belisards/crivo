@@ -18,7 +18,7 @@ class Registry:
         self.auth = {}
 
     def load(self):
-        for ep in entry_points(group="reviewloom.plugins"):
+        for ep in entry_points(group="colmeia.plugins"):
             ep.load()(self)
         return self
 

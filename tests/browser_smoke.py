@@ -6,8 +6,8 @@ import tempfile
 import threading
 from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
-from reviewloom.core import Store
-from reviewloom.server import handler
+from colmeia.core import Store
+from colmeia.server import handler
 
 ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page=browser.new_page(viewport={'width':1440,'height':1080})
             errors=[]
             page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto(f'http://127.0.0.1:{server.server_port}')
+            page.goto(f'http://127.0.0.1:{server.server_port}/app')
             page.get_by_role('button',name='＋ Create a run').click()
             page.locator('#runForm [name=name]').fill('Browser verification')
             page.locator('#config').fill((ROOT/'examples/protocol.json').read_text())

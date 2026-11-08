@@ -1,21 +1,21 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "review-loom"
-version = "0.1.0"
+name = "colmeia"
+version = "0.2.0"
 description = "Local-first, auditable literature review workflows for humans and agents"
 requires-python = ">=3.11"
-license = {text = "MIT"}
-authors = [{name = "Review Loom contributors"}]
+license = "MIT"
+authors = [{name = "Colmeia contributors"}]
 dependencies = []
 
 [project.scripts]
-reviewloom = "reviewloom.cli:main"
+colmeia = "colmeia.cli:main"
 
 [tool.setuptools.package-data]
-reviewloom = ["static/*"]
+colmeia = ["static/*"]
 
 [tool.setuptools.packages.find]
-include = ["reviewloom*"]
+include = ["colmeia*"]

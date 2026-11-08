@@ -1,0 +1,38 @@
+services:
+  colmeia:
+    build: .
+    restart: unless-stopped
+    environment:
+      COLMEIA_PUBLIC_URL: https://${COLMEIA_DOMAIN:-colmeia.omeu.website}
+    volumes:
+      - colmeia-data:/data
+    networks: [web]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request,urllib.parse; u=os.environ['COLMEIA_PUBLIC_URL']; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8765/health',headers={'Host':urllib.parse.urlparse(u).netloc}),timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: web
+      traefik.http.routers.colmeia.rule: Host(`${COLMEIA_DOMAIN:-colmeia.omeu.website}`)
+      traefik.http.routers.colmeia.entrypoints: https
+      traefik.http.routers.colmeia.tls: 'true'
+      traefik.http.routers.colmeia.tls.certresolver: letsencrypt
+      traefik.http.services.colmeia.loadbalancer.server.port: '8765'
+      traefik.http.routers.colmeia-http.rule: Host(`${COLMEIA_DOMAIN:-colmeia.omeu.website}`)
+      traefik.http.routers.colmeia-http.entrypoints: http
+      traefik.http.routers.colmeia-http.middlewares: colmeia-https
+      traefik.http.middlewares.colmeia-https.redirectscheme.scheme: https
+networks:
+  web:
+    external: true
+volumes:
+  colmeia-data:

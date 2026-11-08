@@ -7,9 +7,9 @@ import unittest
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from http.server import ThreadingHTTPServer
-from reviewloom.core import Store, digest
-from reviewloom.plugins import Registry, SCOPING
-from reviewloom.server import handler
+from colmeia.core import Store, digest
+from colmeia.plugins import Registry, SCOPING
+from colmeia.server import handler
 
 ROOT = Path(__file__).resolve().parents[1]
 class Workflow(unittest.TestCase):
@@ -87,7 +87,7 @@ class Workflow(unittest.TestCase):
         base=f'http://127.0.0.1:{server.server_port}'
         try:
             with urlopen(base+'/') as response:
-                self.assertIn(b'Review Loom',response.read())
+                self.assertIn(b'Colmeia',response.read())
                 self.assertIn("frame-ancestors 'none'",response.headers['Content-Security-Policy'])
             req=Request(base+f'/api/runs/{self.run}/import',data=json.dumps({'source':'http','records':self.sample}).encode(),headers={'Content-Type':'application/json'})
             with urlopen(req) as response: self.assertEqual(json.load(response)['added'],6)
