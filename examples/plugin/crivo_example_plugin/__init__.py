@@ -1,6 +1,9 @@
 """Optional method extension example. The core bundles only the OpenAlex connector."""
+
 from copy import deepcopy
+
 from crivo.plugins import SCOPING
+
 
 def register(registry):
     method = deepcopy(SCOPING)

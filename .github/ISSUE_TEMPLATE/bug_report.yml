@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Crivo does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw instead. Include the exact error message.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use synthetic or redacted records. Never attach a review database, credentials or unpublished data.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Crivo version
+      description: Output of `crivo --version`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system, Python version and browser
