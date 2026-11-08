@@ -1,15 +1,64 @@
+<div align="center">
+
 # Crivo
 
-**From a research question to a review you can follow.**
+**Literature reviews where every decision stays on the record.**
 
-Find papers, organize your evidence, and keep track of why each study stays or
-goes. Crivo is a literature-review workspace that runs on your computer, with
-OpenAlex search and a built-in scoping-review workflow. Work in English or
-Portuguese, on your own or alongside an AI agent.
+Search, deduplicate, screen and read full texts on your own computer, alone,
+with a team or with your AI agent, and always be able to show why each study
+stayed or went.
 
-## Start with this prompt
+[![CI](https://github.com/belisards/crivo/actions/workflows/ci.yml/badge.svg)](https://github.com/belisards/crivo/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-2b6a5a)
+![No dependencies](https://img.shields.io/badge/dependencies-none-2b6a5a)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2b6a5a)](LICENSE)
 
-Open this project in your AI coding agent, replace **[YOUR TOPIC]**, and paste:
+![The Crivo screening workspace](docs/assets/screenshot.png)
+
+</div>
+
+## Why Crivo
+
+Spreadsheets and screening tools make it easy to lose track of *why* a paper was
+excluded, which version of the criteria applied, or what a search actually
+returned. Crivo is built around a different promise:
+
+- **Frozen protocols.** A run freezes its question, criteria, queries and method.
+  Changing your mind means a new run, so you can compare versions instead of
+  rewriting history.
+- **Nothing is overwritten.** Imports keep the raw input; decisions are
+  append-only, with reviewer, rationale, evidence quote and page; duplicate
+  links are reversible.
+- **Honest searches.** The built-in OpenAlex connector imports all results or
+  none, with the raw responses saved as provenance. No silent truncation.
+- **Full texts in context.** Attach PDFs to records and screen at the full-text
+  stage with the title/abstract decision alongside.
+- **Agent-ready, human-led.** A JSON CLI and API let an AI agent do the clerical
+  work. Its judgments are labelled as agent work, and conflicts are refused, not
+  overwritten.
+- **Local and lightweight.** One Python package, zero dependencies, a SQLite
+  file. English and Portuguese interface.
+
+## Quick start
+
+With Python 3.11 or later:
+
+```sh
+pipx install git+https://github.com/belisards/crivo   # or: uv tool install git+https://github.com/belisards/crivo
+crivo serve
+```
+
+Open <http://127.0.0.1:8765>, create a run from
+[`examples/protocol.json`](examples/protocol.json) and import
+[`examples/records.json`](examples/records.json) (six fictional records,
+including a duplicate). The [ten-minute walkthrough](docs/getting-started.md)
+covers the rest.
+
+No install needed if you clone the repository: `python -m crivo serve`.
+
+## Start with your AI agent
+
+Open this repository in your coding agent, replace **[YOUR TOPIC]** and paste:
 
 ```text
 Help me start a scoping review on [YOUR TOPIC] using Crivo.
@@ -19,124 +68,55 @@ Create a named pilot run and open the local workspace so I can review
 those choices before searching. Explain each step in plain language.
 ```
 
-For example, your topic could be *how university students use generative AI for
-writing*, *urban heat and public health*, or *political exposure on video platforms*.
-A rough topic is enough to begin—you can refine it with your agent.
+Crivo does not include or require a model. If you use an external AI service,
+what you share with it follows that service's data policy. See
+[working with agents](docs/agents.md).
 
-**Bring your own agent.** Crivo gives it structured tools and a record of the
-work; it does not include an AI model or require a model subscription. You can
-also use the browser interface without an agent. If you use an external AI
-service, the material you share with that service follows its own data policy.
+## The command line
 
-## A clearer path through the literature
+Every operation is scriptable and returns JSON:
 
-| What you want to do | How Crivo helps |
+```sh
+crivo create 'pilot' examples/openalex-protocol.json      # prints the run ID
+crivo search RUN openalex openalex-baseline-en            # needs OPENALEX_API_KEY for >1 page
+crivo dedupe RUN --apply
+crivo annotate RUN RECORD examples/annotation.json
+crivo attach RUN RECORD paper.pdf --source 'publisher PDF'
+crivo export RUN > audit.json
+crivo backup backups/review.sqlite
+```
+
+Run `crivo --help` for everything, and see the [API reference](docs/api.md).
+
+## Documentation
+
+| | |
 |---|---|
-| Turn a topic into a manageable review | Put your question, criteria and search into a named run. |
-| Find a starting set of papers | Search OpenAlex, or import records you already have. |
-| Spend less time on duplicate records | Preview possible duplicates and link exact matches reversibly. |
-| Read and decide with context | Record decisions, notes, evidence quotes and uncertainty together. |
-| Change your mind without losing your work | Keep earlier decisions and create new versions of your protocol. |
-| Explain how you reached your results | Export records, source provenance and decision history. |
+| [Getting started](docs/getting-started.md) | From an empty folder to a screened, exported pilot |
+| [Working with agents](docs/agents.md) | What an agent may do and the rules Crivo enforces |
+| [OpenAlex](docs/openalex.md) | Query parameters, limits, pagination and provenance |
+| [Data and backups](docs/data-and-backups.md) | Where data lives, backups, restores and upgrades |
+| [API](docs/api.md) | HTTP routes, status codes and annotation format |
+| [Architecture](docs/architecture.md) | Data model, migrations and extension contracts |
+| [Verification](docs/verification.md) | What the test suites guarantee |
 
-Your first goal is a **small, inspectable pilot**, not a finished review.
-Try your query, read a few records, and refine the scope in a new run when needed.
-Crivo keeps those versions separate so you can see what changed.
+## Scope and limits
 
-## Prefer to start yourself?
+Crivo supports an adapted scoping-review workflow; it does not make a review
+JBI- or PRISMA-compliant by itself. Missing information is treated as
+uncertainty, and advancing to full text is not inclusion. The core is a
+single-user local tool with no accounts: to host it for a team, put an
+application layer with authentication in front of it (see
+[architecture](docs/architecture.md) and [security](SECURITY.md)).
+Deduplication compares every pair of records, which is fine for thousands of
+records but not for millions.
 
-From this project folder, with Python 3.11 or later installed:
+## Contributing
 
-```sh
-python -m crivo serve
-```
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+for setup, checks and the data-safety rules, and [CHANGELOG.md](CHANGELOG.md) for
+what changed. If Crivo helps your research, please cite it ([CITATION.cff](CITATION.cff))
+and consider starring the repository.
 
-Open **<http://127.0.0.1:8765>**. No Crivo account, installation step or runtime
-packages are needed when running from the source folder.
-
-1. **Create a run.** Give it a memorable name and describe your question and criteria.
-2. **Bring in papers.** Use Search OpenAlex, or import a JSON file.
-3. **Screen and annotate.** Review duplicates, read records and save your assessments.
-
-Want to explore before doing a real search? Create a run and import
-[`examples/records.json`](examples/records.json). It contains six **fictional**
-records, including a duplicate, so you can try the workflow without an API key.
-
-The protocol editor currently uses JSON. Your agent can help prepare it; the
-[example protocol](examples/openalex-protocol.json) is another starting point.
-Your workspace stays in `.workspace/crivo.sqlite`, outside Git. The server is
-local-only. An OpenAlex API key is needed for pagination; see the search guide
-below. Your search queries are sent to OpenAlex when you execute them.
-
-**Project status:** MIT-licensed core, with repository access private for now.
-The separate hosted application is developed independently. This repository is
-the local toolkit; it has no login or invitation system.
-
-## OpenAlex
-
-Create a run from `examples/openalex-protocol.json` or edit the parameters in the
-UI. Use **Search OpenAlex** to execute its named query explicitly. Configure
-`OPENALEX_API_KEY` in your local environment for pagination; never paste it into
-the protocol, export or repository. You do not need a Crivo account.
-
-```sh
-python -m crivo create 'pilot' examples/openalex-protocol.json
-# Substitute the returned ID for RUN:
-python -m crivo search RUN openalex openalex-baseline-en
-python -m crivo dedupe RUN
-python -m crivo dedupe RUN --apply
-python -m crivo records RUN
-python -m crivo annotate RUN RECORD examples/annotation.json
-python -m crivo attach RUN RECORD paper.pdf --source 'publisher PDF'
-python -m crivo export RUN > export.json
-```
-
-Default limits: 100 results/page, 10 pages, 1,000 results. Exceeding a frozen limit
-fails before importing; narrow the query or create a revised run. This protects
-against presenting a capped collection as a complete search. Retries are bounded.
-See [connector behavior and API sources](docs/openalex.md).
-
-To work offline, import `examples/records.json` (synthetic demonstration data):
-
-```sh
-python -m crivo import RUN examples/records.json --source synthetic-demo
-```
-
-Use `--db PATH` before the subcommand for another workspace. CLI failures return
-JSON on stderr and a nonzero status. Search never starts merely by opening a run.
-
-## Core versus application
-
-| Crivo core, this repository | Separate private application |
-|---|---|
-| Runs on a local workstation | May later run as a hosted service |
-| No accounts; localhost only | Authentication and invitation policy |
-| Review domain, data and local UI | Instance homepage and account UI |
-| OpenAlex built in | Additional instance-specific integrations |
-| Method/search and HTTP extension contracts | Depends on core; no copied review engine |
-| Generic examples and tests | Private configuration and deployment |
-
-The dependency points one way: **application → core**. The core never imports
-application code or creates account tables. See [architecture](docs/architecture.md).
-
-## Development and limits
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-Optional browser checks use Playwright with a locally installed Chromium:
-
-```sh
-.venv/bin/python -m pip install playwright
-PYTHONPATH=. CHROMIUM=/usr/bin/chromium .venv/bin/python tests/browser_smoke.py
-PYTHONPATH=. CHROMIUM=/usr/bin/chromium .venv/bin/python tests/search_browser.py
-```
-
-See [API](docs/api.md), [agent instructions](AGENTS.md), [contributing](CONTRIBUTING.md).
-This is an adapted scoping workflow, not automatic JBI/PRISMA compliance. Missing
-information is uncertainty, and advancing to full text is not final inclusion.
-Full texts can be attached to records (`crivo attach`) and opened in the browser's
-own viewer; annotations still cite quotes and page references. Deduplication is
-quadratic. HTTP imports are limited to 10 MB. Back up SQLite with the app stopped
-or SQLite's backup API. Audit exports are not a database-restore format.
+*Crivo* is Portuguese for a sieve: examine evidence carefully, without losing
+what matters. Released under the [MIT License](LICENSE).

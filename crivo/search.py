@@ -1,5 +1,7 @@
 """Search transport result, independent of persistence and any one provider."""
+
 from dataclasses import dataclass, field
+
 
 @dataclass
 class SearchResult:

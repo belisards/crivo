@@ -1,10 +1,21 @@
-# JSON API v0.1
+# JSON API
 
-Base: `http://127.0.0.1:8765`. POST requires `application/json`. Errors return
-`{"error":"message"}` with non-2xx status. Cross-origin access is disallowed.
+Base: `http://127.0.0.1:8765`. POST requires `application/json` (at most 10 MB).
+Cross-origin requests and unexpected `Host` headers are rejected. Errors return
+`{"error": "message"}`:
+
+| Status | Meaning |
+|---|---|
+| 400 | Invalid input, including a missing field (`Missing field: name`) |
+| 403 | Wrong `Host` or cross-origin `Origin` |
+| 404 | Unknown route, run, record, named query or document |
+| 409 | Stale write: another judgment was saved since you read the record |
+| 413 / 415 | Body too large / not JSON |
+| 500 | Unexpected failure; details are logged by the server, not returned |
 
 | Method | Route | Request / response |
 |---|---|---|
+| GET | /health | `{status, version}` |
 | GET | /api/methods | installed manifests |
 | GET | /api/providers | installed search providers (OpenAlex by default) |
 | GET | /api/runs | runs and snapshots |
@@ -29,8 +40,9 @@ Annotation requires stage, decision, reviewer and rationale. `expected_previous`
 is null on first write, otherwise the latest annotation ID. `actor_type` is
 human (default) or agent. `checks` optionally maps criterion IDs to meets,
 fails or uncertain. Exclusion requires active exclusion_code and nonempty quote.
-Optional location and notes are retained. History is global per record; on
-stale-write error review the intervening judgment before trying again.
+Optional location and notes are retained. History is global per record; on a
+409 stale-write error, reload the record and review the intervening judgment
+before trying again. Never retry blindly.
 
 Example agent annotation:
 
@@ -50,3 +62,9 @@ Attaching the same file twice to a record is a no-op.
 The core has no session, login, invitation or administration endpoints. `/` and
 `/app` serve the local review workspace. Search imports include `search` metadata
 and `raw_pages` in exports when supplied by a provider.
+
+## Command line
+
+Every API operation has a JSON CLI equivalent (`crivo --help`). Output is JSON on
+stdout; failures print `{"error": ...}` on stderr and exit with status 1.
+`crivo backup DEST` and `crivo attach` are CLI-only.

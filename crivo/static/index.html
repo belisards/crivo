@@ -1,9 +1,115 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crivo · Literature workspace</title><link rel="icon" href="/logo.svg"><link rel="stylesheet" href="/style.css"></head>
-<body><aside><a class="brand" href="/">⬡ <span>Crivo<small>THE LITERATURE WORKSPACE</small></span></a><div class="local">● &nbsp; Local workspace</div><label for="runs">ACTIVE RUN</label><select id="runs"></select><button id="newRun" class="outline">＋ Create a run</button><button class="outline" data-language>Português</button><nav><button data-view="search">⌕ &nbsp; Search OpenAlex</button><button data-view="screen" class="active">▤ &nbsp; Screen & annotate</button><button data-view="protocol">≡ &nbsp; Protocol & queries</button><button data-view="duplicates">⊞ &nbsp; Deduplication</button><button data-view="import">↓ &nbsp; Import records</button></nav><div class="aside-bottom"><strong>Your evidence. Your workflow.</strong><p>Named runs, preserved decisions,<br>traceable sources.</p><a id="export" href="#">Export this run ↗</a><p class="muted">Crivo core / v0.4</p></div></aside>
-<main><header><div><div class="eyebrow">RESEARCH / <span id="runVersion">WORKSPACE</span></div><h1 id="runTitle">Start a review</h1><p id="question">Create a named run to begin.</p></div><span class="pill" id="methodBadge">Scoping review</span></header><div id="notice" role="status" aria-live="polite"></div><section id="stats" class="stats"></section>
-<section id="screen" class="view"><div class="section-title"><h2>Screen & annotate</h2><span>Every decision keeps its history</span></div><div class="workbench"><div class="queue"><div class="queue-controls"><input id="filter" placeholder="Find a title…" aria-label="Find a title"><select id="statusFilter" aria-label="Filter records"><option value="all">All active records</option><option value="pending">Unreviewed</option><option value="avancar">Avançar</option><option value="incerto">Incerto</option><option value="contexto">Contexto</option><option value="excluir">Excluir</option></select></div><div id="recordList"></div></div><article id="paper"><div class="empty">Import records to start screening.</div></article></div></section>
-<section id="protocol" class="view hidden"><div class="section-title"><h2>Protocol & queries</h2><button id="forkRun">Revise as a new run</button></div><p>This snapshot is frozen. Revise the version and create a new named run to change criteria or queries.</p><pre id="snapshot"></pre></section>
-<section id="duplicates" class="view hidden"><div class="section-title"><h2>Deduplication</h2><button id="scan">Preview matches</button></div><p>Exact DOI or exact title + year without conflicting DOIs can be linked. Similar titles require review. Original records and annotations are always preserved.</p><div id="dedupeResult"></div><button id="applyDedupe" class="hidden">Apply exact matches</button><h3>Linked duplicates</h3><div id="duplicateList"></div></section>
-<section id="import" class="view hidden"><h2>Import records</h2><p>Import a JSON array. Required: title. Optional: abstract, authors (text), year, DOI, URL and any additional metadata. Original input is preserved.</p><form id="importForm"><label>Source name<input name="source" required placeholder="e.g. OpenAlex export"></label><label>Executed query<textarea name="query" placeholder="Record the exact query used"></textarea></label><label>JSON file<input name="file" type="file" accept=".json,application/json" required></label><button>Import into this run</button></form></section>
-<section id="search" class="view hidden"><h2>Search OpenAlex</h2><p>Execute a named query from this run’s frozen protocol. Results, raw responses and search provenance are saved locally.</p><p>For pagination, set OPENALEX_API_KEY in the environment before starting Crivo. Never put an API key in the protocol.</p><form id="searchForm"><label>Named query<select id="searchQuery" required></select></label><pre id="searchParameters"></pre><button id="executeSearch">Run search & import</button></form><p id="searchStatus" role="status"></p></section></main><dialog id="runDialog"><form id="runForm"><div class="section-title"><h2>Create a named run</h2><button type="button" id="closeDialog" class="outline">Close</button></div><label>Run name<input name="name" required placeholder="e.g. Pilot · November 2026"></label><label>Review method<select id="methodSelect"></select></label><label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false" required></textarea></label><p class="muted">Each run freezes criteria, queries and the selected method. Records are imported separately.</p><button>Create run</button></form></dialog><script src="/i18n.js"></script><script src="/app.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Crivo · Literature workspace</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <aside>
+    <a class="brand" href="/">⬡ <span>Crivo<small>THE LITERATURE WORKSPACE</small></span></a>
+    <div class="local">● &nbsp; Local workspace</div>
+    <label for="runs">ACTIVE RUN</label>
+    <select id="runs"></select>
+    <button id="newRun" class="outline">＋ Create a run</button>
+    <button class="outline" data-language>Português</button>
+    <nav>
+      <button data-view="search">⌕ &nbsp; Search OpenAlex</button>
+      <button data-view="screen" class="active">▤ &nbsp; Screen & annotate</button>
+      <button data-view="protocol">≡ &nbsp; Protocol & queries</button>
+      <button data-view="duplicates">⊞ &nbsp; Deduplication</button>
+      <button data-view="import">↓ &nbsp; Import records</button>
+    </nav>
+    <div class="aside-bottom">
+      <strong>Your evidence. Your workflow.</strong>
+      <p>Named runs, preserved decisions,<br>traceable sources.</p>
+      <a id="export" href="#">Export this run ↗</a>
+      <p class="muted">Crivo core <span id="version" data-no-translate></span> · <kbd>j</kbd>/<kbd>k</kbd> to move</p>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <div class="eyebrow">RESEARCH / <span id="runVersion">WORKSPACE</span></div>
+        <h1 id="runTitle">Start a review</h1>
+        <p id="question">Create a named run to begin.</p>
+      </div>
+      <span class="pill" id="methodBadge">Scoping review</span>
+    </header>
+    <div id="notice" role="status" aria-live="polite"></div>
+    <section id="stats" class="stats"></section>
+
+    <section id="screen" class="view">
+      <div class="section-title"><h2>Screen & annotate</h2><span>Every decision keeps its history</span></div>
+      <div class="workbench">
+        <div class="queue">
+          <div class="queue-controls">
+            <input id="filter" placeholder="Find a title…" aria-label="Find a title">
+            <select id="statusFilter" aria-label="Filter records">
+              <option value="all">All active records</option>
+              <option value="pending">Unreviewed</option>
+            </select>
+          </div>
+          <div id="recordList"></div>
+        </div>
+        <article id="paper"><div class="empty">Import records to start screening.</div></article>
+      </div>
+    </section>
+
+    <section id="protocol" class="view hidden">
+      <div class="section-title"><h2>Protocol & queries</h2><button id="forkRun">Revise as a new run</button></div>
+      <p>This snapshot is frozen. Revise the version and create a new named run to change criteria or queries.</p>
+      <pre id="snapshot"></pre>
+    </section>
+
+    <section id="duplicates" class="view hidden">
+      <div class="section-title"><h2>Deduplication</h2><button id="scan">Preview matches</button></div>
+      <p>Exact DOI or exact title + year without conflicting DOIs can be linked. Similar titles require review. Original records and annotations are always preserved.</p>
+      <div id="dedupeResult"></div>
+      <button id="applyDedupe" class="hidden">Apply exact matches</button>
+      <h3>Linked duplicates</h3>
+      <div id="duplicateList"></div>
+    </section>
+
+    <section id="import" class="view hidden">
+      <h2>Import records</h2>
+      <p>Import a JSON array. Required: title. Optional: abstract, authors (text), year, DOI, URL and any additional metadata. Original input is preserved.</p>
+      <form id="importForm">
+        <label>Source name<input name="source" required placeholder="e.g. OpenAlex export"></label>
+        <label>Executed query<textarea name="query" placeholder="Record the exact query used"></textarea></label>
+        <label>JSON file<input name="file" type="file" accept=".json,application/json" required></label>
+        <button>Import into this run</button>
+      </form>
+    </section>
+
+    <section id="search" class="view hidden">
+      <h2>Search OpenAlex</h2>
+      <p>Execute a named query from this run’s frozen protocol. Results, raw responses and search provenance are saved locally.</p>
+      <p>For pagination, set OPENALEX_API_KEY in the environment before starting Crivo. Never put an API key in the protocol.</p>
+      <form id="searchForm">
+        <label>Named query<select id="searchQuery" required></select></label>
+        <pre id="searchParameters"></pre>
+        <button id="executeSearch">Run search & import</button>
+      </form>
+      <p id="searchStatus" role="status"></p>
+    </section>
+  </main>
+
+  <dialog id="runDialog">
+    <form id="runForm">
+      <div class="section-title"><h2>Create a named run</h2><button type="button" id="closeDialog" class="outline">Close</button></div>
+      <label>Run name<input name="name" required placeholder="e.g. Pilot · November 2026"></label>
+      <label>Review method<select id="methodSelect"></select></label>
+      <label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false" required></textarea></label>
+      <p class="muted">Each run freezes criteria, queries and the selected method. Records are imported separately.</p>
+      <button>Create run</button>
+    </form>
+  </dialog>
+
+  <script src="/i18n.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

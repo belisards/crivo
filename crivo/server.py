@@ -1,17 +1,48 @@
-"""Local HTTP adapter. Subclasses can extend transport without changing the domain."""
+"""Local HTTP adapter. Downstream applications subclass the handler without touching the domain."""
+
 import json
+import logging
 import mimetypes
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from . import __version__
+from .errors import Conflict, NotFound
+
 STATIC = Path(__file__).parent / 'static'
+MAX_JSON = 10_000_000
+CSP = "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+STATIC_FILES = {
+    '/': 'index.html',
+    '/app': 'index.html',
+    '/app/': 'index.html',
+    '/app.js': 'app.js',
+    '/style.css': 'style.css',
+    '/i18n.js': 'i18n.js',
+    '/logo.svg': 'logo.svg',
+}
+log = logging.getLogger('crivo.server')
+
+
+class HTTPError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def safe_filename(name):
+    return ''.join(c if c.isalnum() or c in '._-' else '_' for c in name) or 'document'
+
 
 def handler(store):
     class Handler(BaseHTTPRequestHandler):
+        server_version = f'Crivo/{__version__}'
+        sys_version = ''
+
         def log_message(self, fmt, *args):
-            pass
+            log.debug('%s %s', self.address_string(), fmt % args)
 
         def reply(self, code, data, content_type='application/json', headers=None):
             body = json.dumps(data, ensure_ascii=False).encode() if content_type == 'application/json' else data
@@ -21,12 +52,13 @@ def handler(store):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
-            self.send_header('Content-Security-Policy', "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            self.send_header('Content-Security-Policy', CSP)
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
 
+        # Extension hooks for downstream applications.
         def allowed_hosts(self):
             return {f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}'}
 
@@ -49,6 +81,72 @@ def handler(store):
             file = STATIC / filename
             return self.reply(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] + '; charset=utf-8')
 
+        def read_json(self):
+            origin = self.headers.get('Origin')
+            if origin and origin not in self.allowed_origins():
+                raise HTTPError(403, 'Cross-origin request rejected')
+            if self.headers.get('Content-Type', '').split(';')[0].strip() != 'application/json':
+                raise HTTPError(415, 'Use application/json')
+            try:
+                size = int(self.headers.get('Content-Length', 0))
+            except ValueError:
+                raise HTTPError(400, 'Invalid Content-Length') from None
+            if not 0 < size <= MAX_JSON:
+                raise HTTPError(413, 'JSON body required; maximum 10 MB')
+            try:
+                data = json.loads(self.rfile.read(size))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                raise HTTPError(400, 'Body is not valid JSON') from None
+            if not isinstance(data, dict):
+                raise HTTPError(400, 'Body must be an object')
+            return data
+
+        def handle_get(self, path, parts):
+            if self.get_extra(path):
+                return
+            if path in STATIC_FILES:
+                return self.static(STATIC_FILES[path])
+            if path == '/health':
+                return self.reply(200, {'status': 'ok', 'version': __version__})
+            if path == '/api/methods':
+                return self.reply(200, list(store.registry.methods.values()))
+            if path == '/api/providers':
+                return self.reply(200, sorted(store.registry.search))
+            if path == '/api/runs':
+                return self.reply(200, store.runs())
+            if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents':
+                meta, content = store.document(parts[2], parts[4])
+                kind = 'application/pdf' if meta['media_type'] == 'application/pdf' else 'text/plain; charset=utf-8'
+                disposition = f'inline; filename="{safe_filename(meta["filename"])}"'
+                return self.reply(200, content, kind, {'Content-Disposition': disposition})
+            if len(parts) == 4 and parts[:2] == ['api', 'runs']:
+                rid, operation = parts[2:]
+                routes = {'records': store.records, 'export': store.export, 'dedupe': store.deduplicate}
+                if operation in routes:
+                    return self.reply(200, routes[operation](rid))
+            raise HTTPError(404, 'Not found')
+
+        def handle_post(self, path, parts):
+            data = self.read_json()
+            if self.post_extra(path, data):
+                return
+            if path == '/api/runs':
+                return self.reply(201, store.create_run(data['name'], data['config']))
+            if len(parts) == 4 and parts[:2] == ['api', 'runs']:
+                rid, operation = parts[2:]
+                if operation == 'import':
+                    return self.reply(201, store.import_records(rid, data['source'], data.get('query', ''), data['records']))
+                if operation == 'dedupe':
+                    return self.reply(200, store.deduplicate(rid, True))
+                if operation == 'restore':
+                    return self.reply(200, store.restore(rid, data['record_id']))
+                if operation == 'annotate':
+                    annotation = self.annotation_data(data['annotation'])
+                    return self.reply(201, store.annotate(rid, data['record_id'], annotation))
+                if operation == 'search':
+                    return self.reply(201, store.search(rid, data['provider'], data['query_name']))
+            raise HTTPError(404, 'Not found')
+
         def dispatch(self):
             if self.headers.get('Host') not in self.allowed_hosts():
                 return self.reply(403, {'error': 'Invalid host'})
@@ -58,60 +156,35 @@ def handler(store):
                 if not self.before_request(path):
                     return
                 if self.command == 'GET':
-                    if self.get_extra(path):
-                        return
-                    files = {'/': 'index.html', '/app': 'index.html', '/app/': 'index.html', '/app.js': 'app.js', '/style.css': 'style.css', '/i18n.js': 'i18n.js', '/logo.svg': 'logo.svg'}
-                    if path in files:
-                        return self.static(files[path])
-                    if path == '/health':
-                        return self.reply(200, {'status': 'ok'})
-                    if path == '/api/methods':
-                        return self.reply(200, list(store.registry.methods.values()))
-                    if path == '/api/providers':
-                        return self.reply(200, sorted(store.registry.search))
-                    if path == '/api/runs':
-                        return self.reply(200, store.runs())
-                    if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents':
-                        meta, content = store.document(parts[2], parts[4])
-                        kind = 'application/pdf' if meta['media_type'] == 'application/pdf' else 'text/plain; charset=utf-8'
-                        safe_name = ''.join(c if c.isalnum() or c in '._-' else '_' for c in meta['filename'])
-                        return self.reply(200, content, kind, {'Content-Disposition': f'inline; filename="{safe_name}"'})
-                    if len(parts) == 4 and parts[:2] == ['api', 'runs']:
-                        rid, operation = parts[2:]
-                        if operation == 'records': return self.reply(200, store.records(rid))
-                        if operation == 'export': return self.reply(200, store.export(rid))
-                        if operation == 'dedupe': return self.reply(200, store.deduplicate(rid))
-                elif self.command == 'POST':
-                    origin = self.headers.get('Origin')
-                    if origin and origin not in self.allowed_origins():
-                        return self.reply(403, {'error': 'Cross-origin request rejected'})
-                    if self.headers.get('Content-Type', '').split(';')[0] != 'application/json':
-                        return self.reply(415, {'error': 'Use application/json'})
-                    size = int(self.headers.get('Content-Length', 0))
-                    if not 0 < size <= 10_000_000:
-                        return self.reply(413, {'error': 'JSON body required; maximum 10 MB'})
-                    data = json.loads(self.rfile.read(size))
-                    if not isinstance(data, dict):
-                        raise ValueError('Body must be an object')
-                    if self.post_extra(path, data):
-                        return
-                    if path == '/api/runs':
-                        return self.reply(201, store.create_run(data['name'], data['config']))
-                    if len(parts) == 4 and parts[:2] == ['api', 'runs']:
-                        rid, operation = parts[2:]
-                        if operation == 'import': return self.reply(201, store.import_records(rid, data['source'], data.get('query', ''), data['records']))
-                        if operation == 'dedupe': return self.reply(200, store.deduplicate(rid, True))
-                        if operation == 'restore': return self.reply(200, store.restore(rid, data['record_id']))
-                        if operation == 'annotate': return self.reply(201, store.annotate(rid, data['record_id'], self.annotation_data(data['annotation'])))
-                        if operation == 'search': return self.reply(201, store.search(rid, data['provider'], data['query_name']))
-                return self.reply(404, {'error': 'Not found'})
-            except (ValueError, KeyError, TypeError, sqlite3.IntegrityError) as exc:
+                    return self.handle_get(path, parts)
+                return self.handle_post(path, parts)
+            except HTTPError as exc:
+                return self.reply(exc.status, {'error': str(exc)})
+            except NotFound as exc:
+                return self.reply(404, {'error': str(exc)})
+            except Conflict as exc:
+                return self.reply(409, {'error': str(exc)})
+            except KeyError as exc:
+                return self.reply(400, {'error': f'Missing field: {exc.args[0]}'})
+            except (ValueError, TypeError, sqlite3.IntegrityError) as exc:
                 return self.reply(400, {'error': str(exc)})
+            except Exception:
+                log.exception('Unhandled error for %s %s', self.command, path)
+                return self.reply(500, {'error': 'Internal error; see the server log'})
+
         do_GET = dispatch
         do_POST = dispatch
+
     return Handler
+
 
 def serve(store, port=8765):
     server = ThreadingHTTPServer(('127.0.0.1', port), handler(store))
-    print(f'Crivo core ready at http://127.0.0.1:{server.server_port}', flush=True)
-    server.serve_forever()
+    server.daemon_threads = True
+    print(f'Crivo {__version__} ready at http://127.0.0.1:{server.server_port}  (Ctrl+C to stop)', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print('\nStopping Crivo.', flush=True)
+    finally:
+        server.server_close()
