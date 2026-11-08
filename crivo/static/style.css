@@ -477,3 +477,15 @@ kbd {
   padding: 0 4px;
   background: #fff;
 }
+#queueSummary {
+  min-height: 1em;
+}
+#filterForm {
+  max-width: 760px;
+}
+#filterForm button, #applyFilter {
+  margin-top: 16px;
+}
+.filter-results span {
+  display: inline-block;
+}

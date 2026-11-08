@@ -19,6 +19,8 @@ records have stable IDs and reversible links; provenance links every source
 occurrence; annotations preserve superseded judgments; events audit operations.
 `documents` link full-text files to records; contents live in a content-addressed
 directory beside the database, so back it up together with the SQLite file.
+`filters` stores keyword filter definitions and their active state; outcomes
+are computed on read (`filters.py`), never stored, so they cannot drift from the data.
 `search_details` adds request parameters, raw response pages and completeness to
 search imports. This additive table opens existing schema-1 review databases
 without rewriting records, criteria or decisions. Old imports remain readable.

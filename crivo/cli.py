@@ -52,6 +52,16 @@ def parser():
     p.add_argument('file')
     p.add_argument('--source', required=True)
     p.add_argument('--note', default='')
+    command('filters', 'List keyword filters of a run', run=True)
+    p = command('filter', 'Preview (or --apply) a post-search keyword filter', run=True)
+    p.add_argument('--name', required=True)
+    p.add_argument('--term', action='append', required=True, help='repeatable; end with * for prefix match (YouTube*)')
+    p.add_argument('--field', action='append', help='record field to search, repeatable (default: title and abstract)')
+    p.add_argument('--mode', choices=['keep', 'drop'], default='keep', help='keep or drop records that mention a term')
+    p.add_argument('--apply', action='store_true')
+    p = command('filter-toggle', 'Switch a keyword filter off or back on', run=True)
+    p.add_argument('filter')
+    p.add_argument('state', choices=['on', 'off'])
     command('backup', 'Write a consistent copy of the workspace and its full texts').add_argument('destination')
     return root
 
@@ -81,6 +91,16 @@ def execute(store, args):
         case 'attach':
             with open(args.file, 'rb') as file:
                 return store.attach_document(args.run, args.record, args.file, file.read(), args.source, args.note)
+        case 'filters':
+            return store.filters(args.run)
+        case 'filter':
+            definition = {'name': args.name, 'terms': args.term, 'fields': args.field or ['title', 'abstract'], 'mode': args.mode}
+            if args.apply:
+                return store.add_filter(args.run, definition)
+            preview = store.preview_filter(args.run, definition)
+            return {**preview, 'records': [r for r in preview['records'] if r['outcome'] != 'kept']}
+        case 'filter-toggle':
+            return store.set_filter_active(args.run, args.filter, args.state == 'on')
         case 'backup':
             return store.backup(args.destination)
 

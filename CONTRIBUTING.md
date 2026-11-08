@@ -20,7 +20,7 @@ python -m playwright install chromium   # only for browser checks
 python -m unittest discover -s tests -v
 ruff check . && ruff format --check .
 # If you touched the interface:
-python tests/browser_smoke.py && python tests/search_browser.py && python tests/fulltext_browser.py
+python tests/browser_smoke.py && python tests/search_browser.py && python tests/fulltext_browser.py && python tests/filters_browser.py
 ```
 
 Set `CHROMIUM=/path/to/chromium` if the browser is not at `/usr/bin/chromium`.
