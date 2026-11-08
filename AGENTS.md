@@ -16,3 +16,6 @@ and run isolation when changing storage. Do not commit .workspace or private dat
 Keep this repository local-first. Only OpenAlex ships as a built-in connector.
 Accounts, invitation policy, landing pages and deployment belong in the separate
 application package. Never introduce a core dependency on that application.
+
+Write repository documentation in English only. Keep application interface
+localization separate from the documentation language.

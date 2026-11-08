@@ -7,8 +7,6 @@ goes. Crivo is a literature-review workspace that runs on your computer, with
 OpenAlex search and a built-in scoping-review workflow. Work in English or
 Portuguese, on your own or alongside an AI agent.
 
-[Leia em português](README.pt-BR.md)
-
 ## Start with this prompt
 
 Open this project in your AI coding agent, replace **[YOUR TOPIC]**, and paste:
