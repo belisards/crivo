@@ -6,8 +6,8 @@ import tempfile
 import threading
 from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
-from colmeia.core import Store
-from colmeia.server import handler
+from crivo.core import Store
+from crivo.server import handler
 
 ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:

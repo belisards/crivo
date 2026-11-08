@@ -3,19 +3,19 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "colmeia"
+name = "crivo"
 version = "0.2.0"
 description = "Local-first, auditable literature review workflows for humans and agents"
 requires-python = ">=3.11"
 license = "MIT"
-authors = [{name = "Colmeia contributors"}]
+authors = [{name = "Crivo contributors"}]
 dependencies = []
 
 [project.scripts]
-colmeia = "colmeia.cli:main"
+crivo = "crivo.cli:main"
 
 [tool.setuptools.package-data]
-colmeia = ["static/*"]
+crivo = ["static/*"]
 
 [tool.setuptools.packages.find]
-include = ["colmeia*"]
+include = ["crivo*"]

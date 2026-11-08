@@ -23,7 +23,7 @@ Plugins are trusted installed Python code, never fetched from review configs.
 Register an entry point:
 
 ```toml
-[project.entry-points."colmeia.plugins"]
+[project.entry-points."crivo.plugins"]
 my_extension = "my_extension:register"
 ```
 
@@ -44,11 +44,11 @@ Search callable: `(query_definition: dict, config_snapshot: dict) -> list[dict]`
 Records require title; authors, abstract, DOI and URL are text; year is integer
 or text. Extra metadata is retained. Providers enforce syntax, quotas and
 pagination and must fail on incomplete retrieval. Core stores the response and
-query. Execute explicitly with `colmeia search RUN PROVIDER QUERY_NAME`.
+query. Execute explicitly with `crivo search RUN PROVIDER QUERY_NAME`.
 Keep credentials outside snapshots and exports.
 
 Auth callable: `(headers: dict) -> bool`. Select using
-`colmeia serve --auth-provider NAME`. It guards static assets and API routes.
+`crivo serve --auth-provider NAME`. It guards static assets and API routes.
 It does not implement roles, login forms, sessions or attribution binding.
 External binding requires built-in invite-only mode plus an HTTPS public URL.
 An optional authentication hook adds another guard; it does not replace accounts.

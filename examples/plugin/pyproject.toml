@@ -2,8 +2,8 @@
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [project]
-name = "colmeia-example-plugin"
+name = "crivo-example-plugin"
 version = "0.1.0"
 requires-python = ">=3.11"
-[project.entry-points."colmeia.plugins"]
+[project.entry-points."crivo.plugins"]
 example = "loom_example:register"

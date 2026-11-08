@@ -10,8 +10,8 @@ def read(path):
         return json.load(file)
 
 def main():
-    parser = argparse.ArgumentParser(description='Colmeia — JSON in/out; no interactive prompts')
-    parser.add_argument('--db', default='.workspace/colmeia.sqlite')
+    parser = argparse.ArgumentParser(description='Crivo — JSON in/out; no interactive prompts')
+    parser.add_argument('--db', default='.workspace/crivo.sqlite')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('bootstrap-owner')
     sub.add_parser('methods')

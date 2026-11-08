@@ -1,4 +1,4 @@
-# Verification — Colmeia 0.2, 2026-11-08
+# Verification — Crivo 0.2, 2026-11-08
 
 - Thirteen unittest cases cover immutable snapshots, deduplication/provenance,
   annotation conflicts, extension hooks, source validation, invite reuse/expiry,

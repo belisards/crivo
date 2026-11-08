@@ -10,15 +10,15 @@ last 12 hours; cookies use HttpOnly, SameSite=Strict and Secure under HTTPS.
 
 The included Compose definition expects an existing external `web` network and
 a Traefik proxy with `http`/`https` entrypoints and `letsencrypt` certificate
-resolver. Set `COLMEIA_DOMAIN` to the intended hostname. Do not expose port 8765
+resolver. Set `CRIVO_DOMAIN` to the intended hostname. Do not expose port 8765
 on the host. The proxy must sanitize forwarded headers; its network is trusted.
 
 ```sh
-COLMEIA_DOMAIN=colmeia.example.org docker compose up -d --build
+CRIVO_DOMAIN=crivo.example.org docker compose up -d --build
 ```
 
 The container runs as non-root with a read-only root filesystem. The named
-`colmeia-data` volume holds SQLite accounts, sessions, invites and review data.
+`crivo-data` volume holds SQLite accounts, sessions, invites and review data.
 It starts empty, and rebuilds preserve it. Do not use `down -v` for updates.
 
 ## First administrator
@@ -29,7 +29,7 @@ Capture output privately; do not put it in CI logs or Git:
 
 ```sh
 umask 077
-docker compose exec -T colmeia python -m colmeia --db /data/colmeia.sqlite bootstrap-owner > owner-invitation.json
+docker compose exec -T crivo python -m crivo --db /data/crivo.sqlite bootstrap-owner > owner-invitation.json
 ```
 
 Open `https://YOUR-DOMAIN/login#invite=TOKEN` with the returned token. Choose a
@@ -39,7 +39,7 @@ in the enrollment POST. Do not share this administrator invitation.
 
 After signing in, **People & invitations / Pessoas e convites** lets the admin
 create reviewer invitations, inspect members and revoke invites or accounts.
-Copy links privately; Colmeia does not send email. Reviewer invites expire in
+Copy links privately; Crivo does not send email. Reviewer invites expire in
 72 hours. Revocation immediately invalidates all that user's sessions. All
 invited accounts can access every review in this single shared instance.
 
@@ -52,7 +52,7 @@ Never disable authentication on an internet-facing instance to regain access.
 
 Run tests, deploy a reviewed commit, then `docker compose up -d --build`.
 Before updates, create a consistent SQLite backup with Python's sqlite3 backup
-API from `/data/colmeia.sqlite` to a private backup file in the data volume,
+API from `/data/crivo.sqlite` to a private backup file in the data volume,
 then copy that file to encrypted storage. File-copying a live SQLite database
 without its journal is not a backup strategy. Retain the previous code commit
 and image; rebuild that commit for rollback, preserving the data volume.

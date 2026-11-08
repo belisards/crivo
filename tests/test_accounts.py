@@ -5,23 +5,23 @@ import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
-from colmeia.accounts import Accounts, AccessDenied, token_hash
-from colmeia.core import Store
-from colmeia.plugins import Registry
-from colmeia.server import handler
+from crivo.accounts import Accounts, AccessDenied, token_hash
+from crivo.core import Store
+from crivo.plugins import Registry
+from crivo.server import handler
 
 class PrivateWorkspace(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.store=Store(Path(self.tmp.name)/'private.sqlite',Registry())
         self.accounts=Accounts(self.store)
-        self.server=ThreadingHTTPServer(('127.0.0.1',0),handler(self.store,accounts=self.accounts,public_url='https://colmeia.example'))
+        self.server=ThreadingHTTPServer(('127.0.0.1',0),handler(self.store,accounts=self.accounts,public_url='https://crivo.example'))
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
     def tearDown(self):
         self.server.shutdown();self.server.server_close();self.thread.join();self.tmp.cleanup()
-    def request(self,path,body=None,cookie=None,origin='https://colmeia.example'):
+    def request(self,path,body=None,cookie=None,origin='https://crivo.example'):
         conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port)
-        headers={'Host':'colmeia.example'}
+        headers={'Host':'crivo.example'}
         if body is not None: headers.update({'Content-Type':'application/json','Origin':origin})
         if cookie: headers['Cookie']=cookie
         conn.request('POST' if body is not None else 'GET',path,json.dumps(body) if body is not None else None,headers)

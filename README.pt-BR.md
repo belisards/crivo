@@ -1,4 +1,6 @@
-# Colmeia
+# Crivo
+
+Repositório temporariamente privado. A renomeação para Crivo ainda não foi implantada.
 
 Um espaço modular de revisão de literatura para pessoas e agentes de IA.
 Código aberto, licença MIT, interface em português e inglês. Baseado no fluxo
@@ -9,13 +11,13 @@ de revisão de escopo de Adriano Belisario.
 Requer Python 3.11 ou superior. Não há dependências de execução.
 
 ```sh
-python -m colmeia serve
+python -m crivo serve
 ```
 
 Abra <http://127.0.0.1:8765> e entre no espaço de trabalho. Crie uma rodada,
 defina pergunta, critérios, consultas e versão. Importe uma lista JSON de artigos.
 `examples/records.json` contém apenas dados sintéticos para demonstração.
-Os dados locais ficam em `.workspace/colmeia.sqlite`.
+Os dados locais ficam em `.workspace/crivo.sqlite`.
 
 ## Recursos
 
@@ -32,9 +34,7 @@ mesmo espaço. Apenas a administração pode emitir convites e revogar acessos.
 Convites normais expiram em 72 horas e podem ser usados uma única vez.
 Não há cadastro público nem envio automático de convites por e-mail.
 
-- [Página inicial](https://colmeia.omeu.website)
-- [Espaço privado](https://colmeia.omeu.website/app)
-- [Código-fonte](https://github.com/belisards/colmeia)
+- [Código-fonte](https://github.com/belisards/crivo)
 - [Documentação técnica e instalação](README.md)
 - [Hospedagem e administração](docs/deployment.md)
 

@@ -95,7 +95,7 @@ class Accounts:
     def raw_cookie(self, headers):
         try:
             cookie=SimpleCookie();cookie.load(headers.get('Cookie',''))
-            return cookie['colmeia_session'].value if 'colmeia_session' in cookie else ''
+            return cookie['crivo_session'].value if 'crivo_session' in cookie else ''
         except Exception: return ''
 
     def user(self, headers):

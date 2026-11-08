@@ -5,10 +5,10 @@ import tempfile
 import threading
 from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
-from colmeia.core import Store
-from colmeia.plugins import Registry
-from colmeia.accounts import Accounts
-from colmeia.server import handler
+from crivo.core import Store
+from crivo.plugins import Registry
+from crivo.accounts import Accounts
+from crivo.server import handler
 
 with tempfile.TemporaryDirectory() as temp:
     store=Store(Path(temp)/'db.sqlite',Registry());accounts=Accounts(store)
@@ -24,13 +24,13 @@ with tempfile.TemporaryDirectory() as temp:
             for width in (1440,768,390):
                 page.set_viewport_size({'width':width,'height':1000})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
-                page.screenshot(path=f'/tmp/colmeia-home-en-{width}.png',full_page=True)
+                page.screenshot(path=f'/tmp/crivo-home-en-{width}.png',full_page=True)
             page.get_by_role('button',name='Português',exact=True).click()
             page.get_by_role('heading',name='Boa pesquisa. Evidências conectadas.').wait_for()
             for width in (1440,768,390):
                 page.set_viewport_size({'width':width,'height':1000})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
-                page.screenshot(path=f'/tmp/colmeia-home-pt-{width}.png',full_page=True)
+                page.screenshot(path=f'/tmp/crivo-home-pt-{width}.png',full_page=True)
             page.goto(base+'/app');page.wait_for_url('**/login')
             page.get_by_role('heading',name='Boas-vindas.').wait_for()
             page.get_by_role('button',name='English',exact=True).click()
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as temp:
             guest.goto(base+'/app');guest.wait_for_url('**/login')
             page.get_by_role('button',name='Português',exact=True).click()
             page.get_by_role('heading',name='Pessoas e convites',exact=True).wait_for()
-            page.screenshot(path='/tmp/colmeia-private-pt.png',full_page=True)
+            page.screenshot(path='/tmp/crivo-private-pt.png',full_page=True)
             assert not errors,errors
             browser.close()
         print('PASS: bilingual landing at three sizes, invitation signup, admin invite UI, reviewer restrictions, logout and route protection')

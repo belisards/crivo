@@ -1,11 +1,11 @@
 services:
-  colmeia:
+  crivo:
     build: .
     restart: unless-stopped
     environment:
-      COLMEIA_PUBLIC_URL: https://${COLMEIA_DOMAIN:-colmeia.omeu.website}
+      CRIVO_PUBLIC_URL: https://${CRIVO_DOMAIN:?Set CRIVO_DOMAIN explicitly}
     volumes:
-      - colmeia-data:/data
+      - crivo-data:/data
     networks: [web]
     read_only: true
     tmpfs:
@@ -15,24 +15,24 @@ services:
     mem_limit: 512m
     cpus: 1.0
     healthcheck:
-      test: ["CMD", "python", "-c", "import os,urllib.request,urllib.parse; u=os.environ['COLMEIA_PUBLIC_URL']; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8765/health',headers={'Host':urllib.parse.urlparse(u).netloc}),timeout=3)"]
+      test: ["CMD", "python", "-c", "import os,urllib.request,urllib.parse; u=os.environ['CRIVO_PUBLIC_URL']; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8765/health',headers={'Host':urllib.parse.urlparse(u).netloc}),timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
     labels:
       traefik.enable: 'true'
       traefik.docker.network: web
-      traefik.http.routers.colmeia.rule: Host(`${COLMEIA_DOMAIN:-colmeia.omeu.website}`)
-      traefik.http.routers.colmeia.entrypoints: https
-      traefik.http.routers.colmeia.tls: 'true'
-      traefik.http.routers.colmeia.tls.certresolver: letsencrypt
-      traefik.http.services.colmeia.loadbalancer.server.port: '8765'
-      traefik.http.routers.colmeia-http.rule: Host(`${COLMEIA_DOMAIN:-colmeia.omeu.website}`)
-      traefik.http.routers.colmeia-http.entrypoints: http
-      traefik.http.routers.colmeia-http.middlewares: colmeia-https
-      traefik.http.middlewares.colmeia-https.redirectscheme.scheme: https
+      traefik.http.routers.crivo.rule: Host(`${CRIVO_DOMAIN:?Set CRIVO_DOMAIN explicitly}`)
+      traefik.http.routers.crivo.entrypoints: https
+      traefik.http.routers.crivo.tls: 'true'
+      traefik.http.routers.crivo.tls.certresolver: letsencrypt
+      traefik.http.services.crivo.loadbalancer.server.port: '8765'
+      traefik.http.routers.crivo-http.rule: Host(`${CRIVO_DOMAIN:?Set CRIVO_DOMAIN explicitly}`)
+      traefik.http.routers.crivo-http.entrypoints: http
+      traefik.http.routers.crivo-http.middlewares: crivo-https
+      traefik.http.middlewares.crivo-https.redirectscheme.scheme: https
 networks:
   web:
     external: true
 volumes:
-  colmeia-data:
+  crivo-data:

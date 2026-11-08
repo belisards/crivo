@@ -1,4 +1,6 @@
-# Colmeia
+# Crivo
+
+Repository temporarily private. The Crivo rename has not been deployed.
 
 A local-first, modular literature review workspace for researchers and AI agents.
 Named runs freeze questions, criteria, query definitions and method versions.
@@ -12,18 +14,18 @@ Python 3.11 or later is required.
 ## Start locally
 
 ```sh
-python -m colmeia serve
+python -m crivo serve
 ```
 
 Open <http://127.0.0.1:8765> for the bilingual homepage, then enter the workspace
 at `/app`. Create a run, edit the JSON parameters, and import
 `examples/records.json`. Example papers are synthetic, not research findings.
-Data stays in `.workspace/colmeia.sqlite`. To install the CLI:
+Data stays in `.workspace/crivo.sqlite`. To install the CLI:
 
 ```sh
 python -m venv .venv
 .venv/bin/pip install -e .
-.venv/bin/colmeia serve
+.venv/bin/crivo serve
 ```
 
 ## Capabilities
@@ -45,15 +47,15 @@ python -m venv .venv
 ## CLI workflow
 
 ```sh
-python -m colmeia create 'pilot-2026' examples/protocol.json
-python -m colmeia runs
+python -m crivo create 'pilot-2026' examples/protocol.json
+python -m crivo runs
 # Replace RUN and RECORD with returned IDs:
-python -m colmeia import RUN examples/records.json --source synthetic-demo --query 'illustrative query'
-python -m colmeia dedupe RUN
-python -m colmeia dedupe RUN --apply
-python -m colmeia records RUN
-python -m colmeia annotate RUN RECORD examples/annotation.json
-python -m colmeia export RUN > export.json
+python -m crivo import RUN examples/records.json --source synthetic-demo --query 'illustrative query'
+python -m crivo dedupe RUN
+python -m crivo dedupe RUN --apply
+python -m crivo records RUN
+python -m crivo annotate RUN RECORD examples/annotation.json
+python -m crivo export RUN > export.json
 ```
 
 Use `--db PATH` before the subcommand to select another workspace. Failures write
@@ -108,9 +110,7 @@ See [deployment and account administration](docs/deployment.md). The public
 homepage and open-source code are separate from private runtime data. The hosted
 instance starts empty; no sample papers or researcher data are published.
 
-- Public source: <https://github.com/belisards/colmeia>
-- Hosted homepage: <https://colmeia.omeu.website>
-- Private workspace: <https://colmeia.omeu.website/app>
+- Private repository: <https://github.com/belisards/crivo>
 - [Leia em português](README.pt-BR.md)
 
 ```sh

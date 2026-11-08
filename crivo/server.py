@@ -29,7 +29,7 @@ def handler(store, auth=None, accounts=None, public_url=None):
             self.wfile.write(body)
 
         def cookie(self, token):
-            return 'colmeia_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+('43200' if token else '0')+('; Secure' if public_url and public_url.startswith('https:') else '')
+            return 'crivo_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+('43200' if token else '0')+('; Secure' if public_url and public_url.startswith('https:') else '')
 
         def static(self, filename):
             f=STATIC/filename
@@ -120,5 +120,5 @@ def serve(store, port=8765, auth_provider=None, host='127.0.0.1', private=False,
     if host!='127.0.0.1' and not (private and public_url and public_url.startswith('https://')):
         raise ValueError('External binding requires invite-only mode and an HTTPS public URL')
     server=ThreadingHTTPServer((host,port),handler(store,auth,Accounts(store) if private else None,public_url))
-    print(f'Colmeia ready on {host}:{server.server_port}',flush=True)
+    print(f'Crivo ready on {host}:{server.server_port}',flush=True)
     server.serve_forever()

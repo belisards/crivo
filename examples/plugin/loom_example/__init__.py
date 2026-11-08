@@ -1,6 +1,6 @@
 """Offline extension example, not a real literature search or production login."""
 from copy import deepcopy
-from colmeia.plugins import SCOPING
+from crivo.plugins import SCOPING
 
 def register(registry):
     method = deepcopy(SCOPING)
