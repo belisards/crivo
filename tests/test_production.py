@@ -1,0 +1,161 @@
+import contextlib
+import io
+import json
+import sqlite3
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from crivo import __version__
+from crivo.cli import main
+from crivo.core import MIGRATIONS, SCHEMA_VERSION, Store
+from crivo.errors import Conflict, NotFound
+from crivo.plugins import Registry
+from crivo.server import handler
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Storage(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / 'db.sqlite'
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_legacy_database_is_migrated_without_rewriting_data(self):
+        db = sqlite3.connect(self.path)
+        db.executescript(MIGRATIONS[0])
+        db.execute("INSERT INTO runs VALUES('r','legacy','2026-01-01','{}','h')")
+        db.commit()
+        db.close()
+        store = Store(self.path, Registry())
+        with store.connect() as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], SCHEMA_VERSION)
+            self.assertEqual(db.execute('SELECT name FROM runs').fetchone()[0], 'legacy')
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertIn('documents', tables)
+        Store(self.path, Registry())
+
+    def test_newer_schema_is_refused(self):
+        Store(self.path, Registry())
+        db = sqlite3.connect(self.path)
+        db.execute(f'PRAGMA user_version={SCHEMA_VERSION + 1}')
+        db.close()
+        with self.assertRaisesRegex(ValueError, 'newer than this Crivo'):
+            Store(self.path, Registry())
+
+    def test_backup_copies_database_and_documents(self):
+        store = Store(self.path, Registry())
+        run = store.create_run('pilot', json.loads((ROOT / 'examples/protocol.json').read_text()))['id']
+        store.import_records(run, 'fixture', '', [{'title': 'A study'}])
+        record = store.records(run)[0]['id']
+        store.attach_document(run, record, 'a.pdf', b'%PDF-1.7 body', 'test')
+        result = store.backup(Path(self.tmp.name) / 'backup' / 'copy.sqlite')
+        self.assertEqual(result['documents'], 1)
+        copy = Store(result['database'], Registry())
+        self.assertEqual(copy.records(run)[0]['data']['title'], 'A study')
+        self.assertEqual(copy.document(run, copy.records(run)[0]['documents'][0]['id'])[1], b'%PDF-1.7 body')
+        with self.assertRaises(ValueError):
+            store.backup(result['database'])
+
+    def test_domain_errors_are_typed(self):
+        store = Store(self.path, Registry())
+        with self.assertRaises(NotFound):
+            store.run('missing')
+        run = store.create_run('pilot', json.loads((ROOT / 'examples/protocol.json').read_text()))['id']
+        store.import_records(run, 'fixture', '', [{'title': 'A study'}])
+        record = store.records(run)[0]['id']
+        note = {'stage': 'title_abstract', 'decision': 'incerto', 'reviewer': 'A', 'rationale': 'Check', 'expected_previous': None}
+        store.annotate(run, record, note)
+        with self.assertRaises(Conflict):
+            store.annotate(run, record, note)
+
+
+class HTTPStatus(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / 'db.sqlite', Registry())
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), handler(self.store))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = f'http://127.0.0.1:{self.server.server_port}'
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.tmp.cleanup()
+
+    def status(self, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = Request(self.base + path, data=data, headers={'Content-Type': 'application/json'})
+        try:
+            with urlopen(request) as response:
+                return response.status, json.load(response)
+        except HTTPError as exc:
+            with exc:
+                return exc.code, json.load(exc)
+
+    def test_status_codes(self):
+        self.assertEqual(self.status('/health'), (200, {'status': 'ok', 'version': __version__}))
+        self.assertEqual(self.status('/api/runs/missing/records')[0], 404)
+        self.assertEqual(self.status('/api/runs/missing/documents/x')[0], 404)
+        self.assertEqual(self.status('/api/runs', {'name': 'x'}), (400, {'error': 'Missing field: config'}))
+        config = json.loads((ROOT / 'examples/protocol.json').read_text())
+        run = self.status('/api/runs', {'name': 'pilot', 'config': config})[1]['id']
+        self.status(f'/api/runs/{run}/import', {'source': 's', 'records': [{'title': 'A study'}]})
+        record = self.store.records(run)[0]['id']
+        note = {'stage': 'title_abstract', 'decision': 'incerto', 'reviewer': 'A', 'rationale': 'Check', 'expected_previous': None}
+        self.assertEqual(self.status(f'/api/runs/{run}/annotate', {'record_id': record, 'annotation': note})[0], 201)
+        self.assertEqual(self.status(f'/api/runs/{run}/annotate', {'record_id': record, 'annotation': note})[0], 409)
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / 'cli.sqlite')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def crivo(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                main(['--db', self.db, *args])
+            except SystemExit as exc:
+                code = exc.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_end_to_end_commands(self):
+        code, out, _ = self.crivo('create', 'pilot', str(ROOT / 'examples/protocol.json'))
+        self.assertEqual(code, 0)
+        run = json.loads(out)['id']
+        self.assertEqual(json.loads(self.crivo('import', run, str(ROOT / 'examples/records.json'), '--source', 'demo')[1])['added'], 6)
+        self.assertEqual(len(json.loads(self.crivo('dedupe', run)[1])['matches']), 1)
+        record = json.loads(self.crivo('records', run)[1])[0]['id']
+        pdf = Path(self.tmp.name) / 'paper.pdf'
+        pdf.write_bytes(b'%PDF-1.4 x')
+        self.assertEqual(json.loads(self.crivo('attach', run, record, str(pdf), '--source', 'publisher')[1])['filename'], 'paper.pdf')
+        self.assertEqual(json.loads(self.crivo('backup', str(Path(self.tmp.name) / 'b.sqlite'))[1])['documents'], 1)
+        self.assertEqual(json.loads(self.crivo('export', run)[1])['run']['name'], 'pilot')
+
+    def test_errors_are_json_with_nonzero_status(self):
+        code, out, err = self.crivo('records', 'missing')
+        self.assertEqual((code, out), (1, ''))
+        self.assertEqual(json.loads(err), {'error': 'Run not found'})
+
+    def test_version(self):
+        code, out, _ = self.crivo('--version')
+        self.assertEqual((code, out.strip()), (0, f'crivo {__version__}'))
+
+
+if __name__ == '__main__':
+    unittest.main()
