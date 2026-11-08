@@ -38,7 +38,16 @@ source returned.
 without conflicting DOIs, can be linked; similar titles are only listed as
 candidates for you to judge. Linking never deletes anything and can be undone.
 
-## 5. Screen
+## 5. Narrow with keyword filters (optional)
+
+*Keyword filters* lets you keep only records that mention chosen terms, for
+example `YouTube*`, `TikTok` and `Instagram*` in the title or abstract. **Preview**
+shows what would be hidden before anything changes. Hidden records stay in the
+run (choose *Hidden by keyword filters* in the queue to see them), records with a
+missing abstract that mention no term stay in the queue as *unverifiable*, and a
+filter can be switched off at any time.
+
+## 6. Screen
 
 *Screen & annotate* shows the queue on the left and the record on the right.
 For each record, assess the criteria, choose a decision and write a rationale.
@@ -49,7 +58,7 @@ Saving a new decision never overwrites the old one: the full history is under
 *Decision history*. If someone else (or an agent) decided in the meantime, Crivo
 refuses the save and asks you to reload, so no judgment is lost silently.
 
-## 6. Move to full text
+## 7. Move to full text
 
 Create a second run with `"active_stage": "full_text"` for the records you
 advanced, and attach the texts you retrieve:
@@ -62,7 +71,7 @@ The interface then counts full-text decisions separately, links each PDF, and
 shows the title/abstract decision as context. Records without a file are a
 retrieval gap, not an exclusion.
 
-## 7. Export and back up
+## 8. Export and back up
 
 **Export this run** downloads everything: the frozen protocol, raw imports,
 records, every decision and the audit log. For a restorable copy of the whole

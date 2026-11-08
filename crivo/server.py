@@ -121,7 +121,7 @@ def handler(store):
                 return self.reply(200, content, kind, {'Content-Disposition': disposition})
             if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                 rid, operation = parts[2:]
-                routes = {'records': store.records, 'export': store.export, 'dedupe': store.deduplicate}
+                routes = {'records': store.records, 'export': store.export, 'dedupe': store.deduplicate, 'filters': store.filters}
                 if operation in routes:
                     return self.reply(200, routes[operation](rid))
             raise HTTPError(404, 'Not found')
@@ -132,8 +132,16 @@ def handler(store):
                 return
             if path == '/api/runs':
                 return self.reply(201, store.create_run(data['name'], data['config']))
+            if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'filters':
+                rid, action = parts[2], parts[4]
+                if action == 'preview':
+                    return self.reply(200, store.preview_filter(rid, data['filter']))
+                if action == 'toggle':
+                    return self.reply(200, store.set_filter_active(rid, data['filter_id'], data['active']))
             if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                 rid, operation = parts[2:]
+                if operation == 'filters':
+                    return self.reply(201, store.add_filter(rid, data['filter']))
                 if operation == 'import':
                     return self.reply(201, store.import_records(rid, data['source'], data.get('query', ''), data['records']))
                 if operation == 'dedupe':

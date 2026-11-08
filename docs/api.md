@@ -28,6 +28,10 @@ Cross-origin requests and unexpected `Host` headers are rejected. Errors return
 | POST | /api/runs/RUN/annotate | `{record_id, annotation}` → judgment |
 | POST | /api/runs/RUN/search | `{provider, query_name}` → connector import |
 | GET | /api/runs/RUN/documents/DOC | attached full text; PDF inline, other types as plain text |
+| GET | /api/runs/RUN/filters | keyword filters with definition and `active` |
+| POST | /api/runs/RUN/filters/preview | `{filter}` → `{definition, counts, records}`; writes nothing |
+| POST | /api/runs/RUN/filters | `{filter}` → saved, active filter |
+| POST | /api/runs/RUN/filters/toggle | `{filter_id, active}` → switch a filter off or on |
 | GET | /api/runs/RUN/export | schema_version, run, records, imports, events |
 
 Config requires string `version`, `question`, nonempty `criteria` object and
@@ -62,6 +66,29 @@ Attaching the same file twice to a record is a no-op.
 The core has no session, login, invitation or administration endpoints. `/` and
 `/app` serve the local review workspace. Search imports include `search` metadata
 and `raw_pages` in exports when supplied by a provider.
+
+## Keyword filters
+
+A filter is `{"name", "terms", "fields", "mode"}`. `terms` are matched case- and
+accent-insensitively on word boundaries; whitespace inside a phrase matches any
+whitespace, and a trailing `*` matches word beginnings (`YouTube*` finds
+"YouTubers"). `fields` defaults to `["title", "abstract"]`. `mode` is `keep`
+(keep records that mention a term) or `drop` (hide them).
+
+Each record lists `filters` (outcome per active filter: `kept`, `filtered_out` or
+`unverifiable`, with `mentions` and `missing` fields) and `filtered_out`. A record
+that mentions no term while a searched field is empty is `unverifiable` and stays
+in the queue. Filters are evaluated from the stored record data on every read, so
+records imported later are filtered too. Nothing is deleted: switching a filter
+off restores its records, and every change is an audit event. Exports include
+the filter definitions.
+
+```sh
+crivo filter RUN --name 'Video platforms' --term 'YouTube*' --term TikTok --term 'Instagram*'          # preview
+crivo filter RUN --name 'Video platforms' --term 'YouTube*' --term TikTok --term 'Instagram*' --apply
+crivo filters RUN
+crivo filter-toggle RUN FILTER off
+```
 
 ## Command line
 

@@ -31,6 +31,10 @@ returned. Crivo is built around a different promise:
   links are reversible.
 - **Honest searches.** The built-in OpenAlex connector imports all results or
   none, with the raw responses saved as provenance. No silent truncation.
+- **Reversible keyword filters.** Keep only records that mention, say,
+  `YouTube*`, `TikTok` or `Instagram*`. Preview first; hidden records are never
+  deleted, records with missing abstracts are never silently dropped, and a
+  filter can be switched off at any time.
 - **Full texts in context.** Attach PDFs to records and screen at the full-text
   stage with the title/abstract decision alongside.
 - **Agent-ready, human-led.** A JSON CLI and API let an AI agent do the clerical
@@ -80,6 +84,7 @@ Every operation is scriptable and returns JSON:
 crivo create 'pilot' examples/openalex-protocol.json      # prints the run ID
 crivo search RUN openalex openalex-baseline-en            # needs OPENALEX_API_KEY for >1 page
 crivo dedupe RUN --apply
+crivo filter RUN --name 'Video platforms' --term 'YouTube*' --term TikTok --apply
 crivo annotate RUN RECORD examples/annotation.json
 crivo attach RUN RECORD paper.pdf --source 'publisher PDF'
 crivo export RUN > audit.json

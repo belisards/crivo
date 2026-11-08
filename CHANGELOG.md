@@ -8,6 +8,11 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 ## [0.5.0] - Unreleased
 
 ### Added
+- Post-search keyword filters: preview, apply and switch off filters that keep or hide
+  records mentioning chosen terms (case/accent-insensitive, word boundaries, `*` prefix
+  wildcards, phrases). Records with missing text stay in the queue as unverifiable.
+  Available in the interface, the API (`/api/runs/RUN/filters`) and the CLI
+  (`crivo filter`, `crivo filters`, `crivo filter-toggle`). Schema migration 3.
 - `crivo backup DEST` writes a consistent copy of the database and full-text files while Crivo runs.
 - `crivo --version`; `/health` reports the running version.
 - Numbered schema migrations (`PRAGMA user_version`). Older databases upgrade on open;

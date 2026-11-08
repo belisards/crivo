@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import filters as keyword
 from .dedupe import classify
 from .errors import Conflict, CrivoError, NotFound
 from .plugins import Registry
@@ -46,6 +47,11 @@ MIGRATIONS = [
     CREATE INDEX IF NOT EXISTS provenance_record ON provenance(record_id);
     CREATE INDEX IF NOT EXISTS imports_run ON imports(run_id);
     CREATE INDEX IF NOT EXISTS events_run ON events(run_id);
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS filters(id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), created TEXT NOT NULL,
+        definition TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+    CREATE INDEX IF NOT EXISTS filters_run ON filters(run_id);
     """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
@@ -237,10 +243,52 @@ class Store:
                 sources[item.pop('record_id')].append(item)
             for d in db.execute(f'SELECT * FROM documents WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
                 documents[d['record_id']].append(document_view(d))
-        return [
-            {**unpack(r, 'data'), 'annotations': annotations[r['id']], 'documents': documents[r['id']], 'sources': sources[r['id']]}
+        active = [f for f in self.filters(rid) if f['active']]
+        result = []
+        for r in rows:
+            item = {**unpack(r, 'data'), 'annotations': annotations[r['id']], 'documents': documents[r['id']], 'sources': sources[r['id']]}
+            item['filters'] = [
+                {'filter_id': f['id'], 'name': f['definition']['name'], **keyword.evaluate(f['definition'], item['data'])} for f in active
+            ]
+            item['filtered_out'] = any(f['outcome'] == 'filtered_out' for f in item['filters'])
+            result.append(item)
+        return result
+
+    def filters(self, rid):
+        with self.connect() as db:
+            rows = db.execute('SELECT * FROM filters WHERE run_id=? ORDER BY rowid', (rid,)).fetchall()
+        return [{**unpack(f, 'definition'), 'active': bool(f['active'])} for f in rows]
+
+    def preview_filter(self, rid, definition):
+        self.run(rid)
+        definition = keyword.validate(definition)
+        with self.connect() as db:
+            rows = db.execute('SELECT id, data FROM records WHERE run_id=? AND duplicate_of IS NULL ORDER BY rowid', (rid,)).fetchall()
+        results = [
+            {'record_id': r['id'], 'title': json.loads(r['data'])['title'], **keyword.evaluate(definition, json.loads(r['data']))}
             for r in rows
         ]
+        counts = {outcome: sum(r['outcome'] == outcome for r in results) for outcome in ('kept', 'filtered_out', 'unverifiable')}
+        return {'definition': definition, 'counts': counts, 'records': results}
+
+    def add_filter(self, rid, definition):
+        self.run(rid)
+        definition = keyword.validate(definition)
+        fid = uuid.uuid4().hex
+        with self.connect() as db:
+            db.execute('INSERT INTO filters VALUES(?,?,?,?,1)', (fid, rid, stamp(), encode(definition)))
+            self.event(db, rid, 'filter_added', {'filter_id': fid, 'definition': definition})
+        return {'id': fid, 'run_id': rid, 'definition': definition, 'active': True}
+
+    def set_filter_active(self, rid, filter_id, active):
+        if not isinstance(active, bool):
+            raise CrivoError('active must be true or false')
+        with self.connect() as db:
+            if not db.execute('SELECT 1 FROM filters WHERE id=? AND run_id=?', (filter_id, rid)).fetchone():
+                raise NotFound('Filter not found')
+            db.execute('UPDATE filters SET active=? WHERE id=?', (int(active), filter_id))
+            self.event(db, rid, 'filter_activated' if active else 'filter_deactivated', {'filter_id': filter_id})
+        return {'id': filter_id, 'active': active}
 
     def deduplicate(self, rid, apply=False):
         canonical, matches, candidates = [], [], []
@@ -349,7 +397,14 @@ class Store:
                     item['search'] = json.loads(details['provenance'])
                     item['raw_pages'] = json.loads(details['raw_pages'])
             events = [unpack(e, 'data') for e in db.execute('SELECT * FROM events WHERE run_id=? ORDER BY id', (rid,))]
-        return {'schema_version': 1, 'run': run, 'records': self.records(rid), 'imports': imports, 'events': events}
+        return {
+            'schema_version': 1,
+            'run': run,
+            'records': self.records(rid),
+            'filters': self.filters(rid),
+            'imports': imports,
+            'events': events,
+        }
 
     def search(self, rid, provider, query_name):
         run = self.run(rid)

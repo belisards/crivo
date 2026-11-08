@@ -9,6 +9,8 @@ let methods = [];
 let current = null;
 let records = [];
 let selected = null;
+let keywordFilters = [];
+let pendingFilter = null;
 
 const template = {
   version: '1.0.0',
@@ -87,8 +89,9 @@ function options(values, chosen) {
   return values.map(v => `<option value="${esc(v)}" ${v === chosen ? 'selected' : ''}>${esc(v)}</option>`).join('');
 }
 
+// Records in the screening queue: not linked as duplicates and not hidden by an active keyword filter.
 function activeRecords() {
-  return records.filter(r => !r.duplicate_of);
+  return records.filter(r => !r.duplicate_of && !r.filtered_out);
 }
 
 function matchesFilter(record, filter) {
@@ -109,7 +112,7 @@ async function refresh() {
   current = runs.find(r => r.id === current?.id) || runs[0] || null;
   if (current) {
     $('#runs').value = current.id;
-    records = await api(`runs/${current.id}/records`);
+    [records, keywordFilters] = await Promise.all([api(`runs/${current.id}/records`), api(`runs/${current.id}/filters`)]);
   } else {
     records = [];
   }
@@ -124,7 +127,8 @@ function render() {
   $('#statusFilter').innerHTML =
     '<option value="all">All active records</option><option value="pending">Unreviewed</option>' +
     '<option value="with_text">Full text attached</option><option value="without_text">Full text missing</option>' +
-    method.decisions.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    method.decisions.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('') +
+    (records.some(r => r.filtered_out) ? '<option value="filtered">Hidden by keyword filters</option>' : '');
   if ([...$('#statusFilter').options].some(o => o.value === priorFilter)) $('#statusFilter').value = priorFilter;
 
   $('#runTitle').setAttribute('data-no-translate', '');
@@ -142,6 +146,7 @@ function render() {
   renderList();
   renderPaper();
   renderDuplicates();
+  renderFilters();
 }
 
 function renderStats() {
@@ -166,6 +171,8 @@ function renderStats() {
 function recordTags(record) {
   const tags = [];
   if (record.documents.length) tags.push('<span class="tag">Full text</span>');
+  if (record.filtered_out) tags.push('<span class="tag excluir">Filtered out</span>');
+  else if (record.filters.some(f => f.outcome === 'unverifiable')) tags.push('<span class="tag incerto">Unverifiable</span>');
   const decision = latest(record)?.data.decision;
   const previous = record.annotations.at(-1)?.data;
   if (stage() && !decision && previous) {
@@ -178,6 +185,7 @@ function recordTags(record) {
 function visibleRecords() {
   const query = $('#filter').value.toLowerCase();
   const filter = $('#statusFilter').value;
+  if (filter === 'filtered') return records.filter(r => !r.duplicate_of && r.filtered_out && r.data.title.toLowerCase().includes(query));
   return activeRecords().filter(r => r.data.title.toLowerCase().includes(query) && matchesFilter(r, filter));
 }
 
@@ -214,6 +222,17 @@ function fullTextSection(record) {
     .map(a => `${stageLabel(a.data.stage)} → ${a.data.decision}`)
     .filter((v, i, all) => all.lastIndexOf(v) === i);
   return `<h3>Full text</h3>${documents}${earlier.length ? `<p class="muted">Earlier stages: ${esc(earlier.join(' · '))}</p>` : ''}`;
+}
+
+function filterOutcome(result) {
+  if (result.outcome === 'kept') return `kept · mentions ${result.mentions.join(', ')}`;
+  if (result.outcome === 'unverifiable') return `unverifiable · no term found, ${result.missing.join(', ')} missing`;
+  return result.mentions.length ? `filtered out · mentions ${result.mentions.join(', ')}` : 'filtered out · no term found';
+}
+
+function filterSection(record) {
+  if (!record.filters.length) return '';
+  return `<p class="muted filter-results">Keyword filters: ${record.filters.map(f => `<span>${esc(f.name)}: ${esc(filterOutcome(f))}</span>`).join(' · ')}</p>`;
 }
 
 function assessmentForm(record, method, data) {
@@ -256,6 +275,7 @@ function renderPaper() {
     <h3>Abstract</h3>
     <div class="abstract">${esc(record.data.abstract || 'Abstract unavailable. Missing information should be marked uncertain.')}</div>
     ${fullTextSection(record)}
+    ${filterSection(record)}
     ${assessmentForm(record, method, data)}
     <details><summary>Decision history (${record.annotations.length})</summary>${record.annotations.slice().reverse().map(a => `
       <p><strong>${esc(a.data.decision)}</strong> · ${esc(a.data.reviewer)} (${esc(a.data.actor_type)}) · ${esc(a.created)}</p>
@@ -294,6 +314,32 @@ function renderDuplicates() {
       notice('Duplicate link removed.');
     });
   });
+}
+
+function renderFilters() {
+  const hidden = records.filter(r => !r.duplicate_of && r.filtered_out).length;
+  const unverifiable = activeRecords().filter(r => r.filters.some(f => f.outcome === 'unverifiable')).length;
+  $('#queueSummary').textContent = hidden || unverifiable ? `${hidden} hidden by keyword filters · ${unverifiable} unverifiable` : '';
+  $('#filterList').innerHTML = keywordFilters.map(f => `
+    <div class="duplicate">
+      <button class="outline" data-toggle-filter="${f.id}" data-active="${f.active}">${f.active ? 'Switch off' : 'Switch on'}</button>
+      <strong data-no-translate>${esc(f.definition.name)}</strong> <span class="tag ${f.active ? 'avancar' : ''}">${f.active ? 'Active' : 'Off'}</span><br>
+      <small>${f.definition.mode === 'keep' ? 'Keep records mentioning' : 'Hide records mentioning'}: <span data-no-translate>${esc(f.definition.terms.join(', '))}</span> · ${esc(f.definition.fields.join(', '))}</small>
+    </div>`).join('') || '<p class="muted">No keyword filters yet.</p>';
+  document.querySelectorAll('[data-toggle-filter]').forEach(button => {
+    button.onclick = safe(async () => {
+      const active = button.dataset.active !== 'true';
+      await api(`runs/${current.id}/filters/toggle`, {filter_id: button.dataset.toggleFilter, active});
+      await refresh();
+      notice(active ? 'Filter switched on.' : 'Filter switched off. Its records are back in the queue.');
+    });
+  });
+}
+
+function filterDefinition(form) {
+  const data = new FormData(form);
+  const split = (text, separator) => text.split(separator).map(t => t.trim()).filter(Boolean);
+  return {name: data.get('name'), terms: split(data.get('terms'), '\n'), fields: split(data.get('fields'), ','), mode: data.get('mode')};
 }
 
 function renderSearch() {
@@ -347,6 +393,9 @@ $('#runForm').onsubmit = safe(async event => {
 $('#runs').onchange = safe(async event => {
   current = runs.find(r => r.id === event.target.value);
   selected = null;
+  pendingFilter = null;
+  $('#filterPreview').textContent = '';
+  $('#applyFilter').classList.add('hidden');
   $('#dedupeResult').textContent = '';
   $('#applyDedupe').classList.add('hidden');
   await refresh();
@@ -385,6 +434,31 @@ $('#applyDedupe').onclick = safe(async () => {
   $('#applyDedupe').classList.add('hidden');
   $('#dedupeResult').textContent = '';
   notice(`${result.matches.length} duplicate links applied. Originals preserved.`);
+});
+
+$('#filterForm').onsubmit = safe(async event => {
+  event.preventDefault();
+  requireRun();
+  const preview = await api(`runs/${current.id}/filters/preview`, {filter: filterDefinition(event.target)});
+  pendingFilter = preview.definition;
+  const list = (outcome, label) => {
+    const items = preview.records.filter(r => r.outcome === outcome);
+    return items.length ? `<details><summary>${label} (${items.length})</summary><ul>${items.map(r => `<li>${esc(r.title)} <small class="muted">${esc(filterOutcome(r))}</small></li>`).join('')}</ul></details>` : '';
+  };
+  const {kept, filtered_out: out, unverifiable} = preview.counts;
+  $('#filterPreview').innerHTML = `<h3>${kept} kept · ${out} hidden · ${unverifiable} unverifiable</h3>` +
+    list('filtered_out', 'Would be hidden') + list('unverifiable', 'Unverifiable, stays in the queue') + list('kept', 'Kept');
+  $('#applyFilter').classList.remove('hidden');
+});
+
+$('#applyFilter').onclick = safe(async () => {
+  if (!pendingFilter) return;
+  await api(`runs/${current.id}/filters`, {filter: pendingFilter});
+  pendingFilter = null;
+  $('#applyFilter').classList.add('hidden');
+  $('#filterPreview').textContent = '';
+  await refresh();
+  notice('Keyword filter applied. Hidden records are kept and can be shown again at any time.');
 });
 
 $('#searchQuery').onchange = showSearchParameters;

@@ -20,6 +20,7 @@
       <button data-view="screen" class="active">▤ &nbsp; Screen & annotate</button>
       <button data-view="protocol">≡ &nbsp; Protocol & queries</button>
       <button data-view="duplicates">⊞ &nbsp; Deduplication</button>
+      <button data-view="filters">⧩ &nbsp; Keyword filters</button>
       <button data-view="import">↓ &nbsp; Import records</button>
     </nav>
     <div class="aside-bottom">
@@ -52,6 +53,7 @@
               <option value="all">All active records</option>
               <option value="pending">Unreviewed</option>
             </select>
+            <small id="queueSummary" class="muted"></small>
           </div>
           <div id="recordList"></div>
         </div>
@@ -72,6 +74,24 @@
       <button id="applyDedupe" class="hidden">Apply exact matches</button>
       <h3>Linked duplicates</h3>
       <div id="duplicateList"></div>
+    </section>
+
+    <section id="filters" class="view hidden">
+      <h2>Keyword filters</h2>
+      <p>Narrow the queue to records that mention, or do not mention, chosen terms. Filters hide records without deleting them, can be switched off at any time and are kept in the audit log. A record with missing text that mentions no term stays in the queue as unverifiable.</p>
+      <form id="filterForm">
+        <label>Filter name<input name="name" required placeholder="e.g. Video platforms"></label>
+        <label>Terms, one per line. End a term with * to match word beginnings (YouTube* also finds YouTubers).<textarea name="terms" rows="5" required placeholder="YouTube*&#10;TikTok&#10;Instagram*"></textarea></label>
+        <div class="formgrid">
+          <label>Search in (record fields)<input name="fields" value="title, abstract" required></label>
+          <label>Records that mention a term<select name="mode"><option value="keep">Keep only these</option><option value="drop">Hide these</option></select></label>
+        </div>
+        <button>Preview</button>
+      </form>
+      <div id="filterPreview"></div>
+      <button id="applyFilter" class="hidden">Apply filter</button>
+      <h3>Filters in this run</h3>
+      <div id="filterList"></div>
     </section>
 
     <section id="import" class="view hidden">
