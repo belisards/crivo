@@ -2,13 +2,13 @@
 from importlib.metadata import entry_points
 
 SCOPING = {
-    "id": "scoping", "version": "1.0.0", "name": "Scoping review · Belisario workflow",
+    "id": "scoping", "version": "1.1.0", "name": "Scoping review · Belisario workflow",
     "description": "PCC framing; uncertainty advances to retrieval; relevant reviews remain separate context evidence. Adapted workflow, not a claim of JBI/PRISMA compliance.",
     "stages": ["title_abstract", "full_text"],
     "decisions": ["avancar", "incerto", "contexto", "excluir"],
-    "exclusion_codes": {"E01": "Period", "E02": "Publication type/status", "E03": "Platform/context", "E04": "Mechanism", "E06": "Phenomenon outside scope", "E07": "No original empirical analysis", "E08": "Synthetic simulation only"},
+    "exclusion_codes": {"E01": "Period", "E02": "Publication type/status", "E03": "Platform/context", "E04": "Mechanism", "E06": "Phenomenon outside scope", "E07": "No original empirical analysis", "E08": "Synthetic simulation only", "E09": "Full-text language"},
     "fields": ["period", "publication", "context", "mechanism", "phenomenon", "evidence"],
-    "guidance": "Qualitative, quantitative and mixed empirical evidence are eligible. Missing information is uncertainty, not exclusion. Avançar is not final inclusion. Context reviews are counted separately. Preserve original and adjudicated judgments.",
+    "guidance": "Qualitative, quantitative and mixed empirical evidence are eligible. Missing information is uncertainty, not exclusion. Avançar is not final inclusion. An unretrieved full text is a retrieval gap, not an exclusion. Context reviews are counted separately. Preserve original and adjudicated judgments.",
 }
 
 class Registry:

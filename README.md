@@ -87,6 +87,7 @@ python -m crivo dedupe RUN
 python -m crivo dedupe RUN --apply
 python -m crivo records RUN
 python -m crivo annotate RUN RECORD examples/annotation.json
+python -m crivo attach RUN RECORD paper.pdf --source 'publisher PDF'
 python -m crivo export RUN > export.json
 ```
 
@@ -135,6 +136,7 @@ PYTHONPATH=. CHROMIUM=/usr/bin/chromium .venv/bin/python tests/search_browser.py
 See [API](docs/api.md), [agent instructions](AGENTS.md), [contributing](CONTRIBUTING.md).
 This is an adapted scoping workflow, not automatic JBI/PRISMA compliance. Missing
 information is uncertainty, and advancing to full text is not final inclusion.
-Annotations use quotes and page references, not a PDF viewer. Deduplication is
+Full texts can be attached to records (`crivo attach`) and opened in the browser's
+own viewer; annotations still cite quotes and page references. Deduplication is
 quadratic. HTTP imports are limited to 10 MB. Back up SQLite with the app stopped
 or SQLite's backup API. Audit exports are not a database-restore format.

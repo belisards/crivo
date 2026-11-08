@@ -19,6 +19,9 @@ def encode(value):
 def digest(value):
     return hashlib.sha256(encode(value).encode()).hexdigest()
 
+DOCUMENT_TYPES = {'.pdf': 'application/pdf', '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain'}
+MAX_DOCUMENT = 100_000_000
+
 def required(value, name):
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f'{name} must be non-empty text')
@@ -29,6 +32,7 @@ class Store:
         self.path = str(path)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.registry = registry or Registry().load()
+        self.files = Path(path).with_name(Path(path).name + '.documents')
         with self.connect() as db:
             db.executescript('''
             CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, created TEXT NOT NULL, snapshot TEXT NOT NULL, hash TEXT NOT NULL);
@@ -37,6 +41,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS search_details(import_id TEXT PRIMARY KEY REFERENCES imports(id), provenance TEXT NOT NULL, raw_pages TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS provenance(record_id TEXT REFERENCES records(id), import_id TEXT REFERENCES imports(id), position INTEGER, PRIMARY KEY(import_id,position));
             CREATE TABLE IF NOT EXISTS annotations(id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id), created TEXT NOT NULL, data TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id), created TEXT NOT NULL, sha256 TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(record_id,sha256));
             CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, run_id TEXT REFERENCES runs(id), created TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
             ''')
 
@@ -74,6 +79,8 @@ class Store:
             for key in ['name', 'source', 'query']:
                 required(q.get(key), f'query.{key}')
         method = self.registry.method(config.get('method', 'scoping'))
+        if 'active_stage' in config and config['active_stage'] not in method['stages']:
+            raise ValueError('active_stage must be one of the method stages')
         snapshot = json.loads(encode({**config, 'method': method['id'], 'method_snapshot': method}))
         rid = uuid.uuid4().hex
         with self.connect() as db:
@@ -134,6 +141,7 @@ class Store:
             for r in rows:
                 item = {**dict(r), 'data': json.loads(r['data'])}
                 item['annotations'] = [{**dict(a), 'data': json.loads(a['data'])} for a in db.execute('SELECT * FROM annotations WHERE record_id=? ORDER BY rowid', (r['id'],))]
+                item['documents'] = [{'id': d['id'], 'created': d['created'], 'sha256': d['sha256'], **json.loads(d['data'])} for d in db.execute('SELECT * FROM documents WHERE record_id=? ORDER BY rowid', (r['id'],))]
                 item['sources'] = [dict(s) for s in db.execute('SELECT i.id,i.source,i.query,i.created,p.position FROM provenance p JOIN imports i ON p.import_id=i.id WHERE p.record_id=?', (r['id'],))]
                 result.append(item)
             return result
@@ -204,6 +212,48 @@ class Store:
             db.execute('INSERT INTO annotations VALUES(?,?,?,?)', (aid, record_id, stamp(), encode(saved)))
             self.event(db, rid, 'annotation', {'annotation_id': aid, 'record_id': record_id})
         return {'id': aid, **saved}
+
+    def attach_document(self, rid, record_id, filename, content, source, note=''):
+        self.run(rid)
+        required(source, 'source')
+        name = Path(required(filename, 'filename')).name
+        media_type = DOCUMENT_TYPES.get(Path(name).suffix.lower())
+        if not media_type:
+            raise ValueError('Full text must be PDF, XML, HTML or plain text')
+        if not isinstance(content, bytes) or not 0 < len(content) <= MAX_DOCUMENT:
+            raise ValueError('Full text must be a non-empty file of at most 100 MB')
+        if media_type == 'application/pdf' and not content.startswith(b'%PDF-'):
+            raise ValueError('File is not a PDF')
+        if not isinstance(note, str):
+            raise ValueError('note must be text')
+        sha = hashlib.sha256(content).hexdigest()
+        target = self.files / sha
+        if not target.exists():
+            self.files.mkdir(parents=True, exist_ok=True)
+            partial = target.with_suffix('.partial')
+            partial.write_bytes(content)
+            partial.replace(target)
+        with self.connect() as db:
+            if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
+                raise ValueError('Record not found in this run')
+            existing = db.execute('SELECT * FROM documents WHERE record_id=? AND sha256=?', (record_id, sha)).fetchone()
+            if existing:
+                return {'id': existing['id'], 'created': existing['created'], 'sha256': sha, **json.loads(existing['data']), 'existing': True}
+            did = uuid.uuid4().hex
+            data = {'filename': name, 'media_type': media_type, 'size': len(content), 'source': source.strip(), 'note': note}
+            db.execute('INSERT INTO documents VALUES(?,?,?,?,?)', (did, record_id, stamp(), sha, encode(data)))
+            self.event(db, rid, 'document_attached', {'document_id': did, 'record_id': record_id, 'sha256': sha})
+        return {'id': did, 'sha256': sha, **data}
+
+    def document(self, rid, document_id):
+        with self.connect() as db:
+            d = db.execute('SELECT d.* FROM documents d JOIN records r ON d.record_id=r.id WHERE d.id=? AND r.run_id=?', (document_id, rid)).fetchone()
+        if not d:
+            raise ValueError('Document not found')
+        content = (self.files / d['sha256']).read_bytes()
+        if hashlib.sha256(content).hexdigest() != d['sha256']:
+            raise ValueError('Stored document does not match its hash')
+        return {'id': d['id'], 'record_id': d['record_id'], 'sha256': d['sha256'], **json.loads(d['data'])}, content
 
     def export(self, rid):
         with self.connect() as db:

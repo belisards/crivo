@@ -17,6 +17,8 @@ or application-specific imports. The only built-in provider is OpenAlex.
 Runs freeze full configs/method manifests; imports preserve normalized/raw input;
 records have stable IDs and reversible links; provenance links every source
 occurrence; annotations preserve superseded judgments; events audit operations.
+`documents` link full-text files to records; contents live in a content-addressed
+directory beside the database, so back it up together with the SQLite file.
 `search_details` adds request parameters, raw response pages and completeness to
 search imports. This additive table opens existing schema-1 review databases
 without rewriting records, criteria or decisions. Old imports remain readable.
