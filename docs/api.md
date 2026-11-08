@@ -1,0 +1,37 @@
+# JSON API v0.1
+
+Base: `http://127.0.0.1:8765`. POST requires `application/json`. Errors return
+`{"error":"message"}` with non-2xx status. Cross-origin access is disallowed.
+
+| Method | Route | Request / response |
+|---|---|---|
+| GET | /api/methods | installed manifests |
+| GET | /api/runs | runs and snapshots |
+| POST | /api/runs | `{name, config}` → run |
+| GET | /api/runs/RUN/records | records, provenance and history |
+| POST | /api/runs/RUN/import | `{source, query, records: [...]}` → counts |
+| GET | /api/runs/RUN/dedupe | exact matches and candidates preview |
+| POST | /api/runs/RUN/dedupe | `{}` → apply exact links |
+| POST | /api/runs/RUN/restore | `{record_id}` → remove duplicate link |
+| POST | /api/runs/RUN/annotate | `{record_id, annotation}` → judgment |
+| POST | /api/runs/RUN/search | `{provider, query_name}` → connector import |
+| GET | /api/runs/RUN/export | schema_version, run, records, imports, events |
+
+Config requires string `version`, `question`, nonempty `criteria` object and
+`queries` array. Queries require `name`, `source`, `query`; additional filters,
+languages and date limits are retained. Method defaults to `scoping`.
+
+Annotation requires stage, decision, reviewer and rationale. `expected_previous`
+is null on first write, otherwise the latest annotation ID. `actor_type` is
+human (default) or agent. `checks` optionally maps criterion IDs to meets,
+fails or uncertain. Exclusion requires active exclusion_code and nonempty quote.
+Optional location and notes are retained. History is global per record; on
+stale-write error review the intervening judgment before trying again.
+
+Example agent annotation:
+
+```json
+{"stage":"title_abstract","decision":"incerto","reviewer":"agent/model-version",
+ "actor_type":"agent","rationale":"Publication status needs verification.",
+ "checks":{"publication":"uncertain"},"expected_previous":null}
+```

@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "method": "scoping",
+  "question": "How do empirical studies investigate recommendation systems and political exposure?",
+  "pcc": {"population": "Users, audit accounts and recommended content", "concept": "Recommendation and political exposure", "context": "Public social video platforms"},
+  "criteria": {
+    "period": "2020-01-01 through 2026-11-01; check exact dates",
+    "publication": "Peer-reviewed articles, full conference papers and book chapters; relevant reviews as separate context evidence",
+    "context": "User-generated video on public social platforms; separable video analyses in mixed-format studies",
+    "mechanism": "Substantive empirical investigation of recommendation, ranking or personalization, including reported experience",
+    "phenomenon": "Political congruence, extremity, concentration, homogeneity or segregation of exposure",
+    "evidence": "Qualitative, quantitative and mixed empirical evidence; distinguish reported experience from observed system outputs"
+  },
+  "queries": [{"name": "illustrative-en", "source": "synthetic-demo", "language": "en", "query": "(recommendation OR ranking) AND (political exposure) AND (video)"}],
+  "calibration": {"sample": 25, "agreement_target": 0.75, "reserved_validation": 25},
+  "note": "Illustrative configuration adapted from the local workflow, not a production search or registered protocol."
+}

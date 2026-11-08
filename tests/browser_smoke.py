@@ -1,0 +1,66 @@
+"""Optional isolated UI check: pip install playwright; CHROMIUM=/path/to/chromium."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
+from playwright.sync_api import sync_playwright
+from reviewloom.core import Store
+from reviewloom.server import handler
+
+ROOT = Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as tmp:
+    store=Store(Path(tmp)/'ui.sqlite')
+    server=ThreadingHTTPServer(('127.0.0.1',0),handler(store))
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    try:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
+            page=browser.new_page(viewport={'width':1440,'height':1080})
+            errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto(f'http://127.0.0.1:{server.server_port}')
+            page.get_by_role('button',name='＋ Create a run').click()
+            page.locator('#runForm [name=name]').fill('Browser verification')
+            page.locator('#config').fill((ROOT/'examples/protocol.json').read_text())
+            page.get_by_role('button',name='Create run',exact=True).click()
+            page.get_by_role('heading',name='Browser verification').wait_for()
+            page.locator('#importForm [name=source]').fill('Synthetic UI fixture')
+            page.locator('#importForm [name=file]').set_input_files(str(ROOT/'examples/records.json'))
+            page.get_by_role('button',name='Import into this run').click()
+            page.locator('.record').first.click()
+            page.locator('[name=reviewer]').fill('Automated UI test')
+            page.locator('[name=rationale]').fill('Synthetic UI test: publication status requires checking.')
+            page.get_by_role('button',name='Save assessment',exact=True).click()
+            page.get_by_role('status').filter(has_text='Assessment saved').wait_for()
+            page.reload()
+            page.get_by_text('Decision history (1)',exact=True).wait_for()
+            page.get_by_role('button',name='⊞   Deduplication').click()
+            page.get_by_role('button',name='Preview matches').click()
+            page.get_by_role('heading',name='1 exact matches · 0 candidates').wait_for()
+            page.get_by_role('button',name='Apply exact matches').click()
+            page.get_by_role('button',name='Restore',exact=True).wait_for()
+            page.get_by_role('button',name='Restore',exact=True).click()
+            page.get_by_role('status').filter(has_text='Duplicate link removed').wait_for()
+            page.get_by_role('button',name='≡   Protocol & queries').click()
+            page.get_by_role('button',name='Revise as a new run').click()
+            revised=json.loads(page.locator('#config').input_value())
+            assert revised['version']=='1.0.0-revision'
+            page.locator('#runForm [name=name]').fill('Revised run')
+            page.get_by_role('button',name='Create run',exact=True).click()
+            page.get_by_role('heading',name='Revised run').wait_for()
+            assert len(store.runs())==2
+            original=next(r for r in store.runs() if r['name']=='Browser verification')
+            assert original['snapshot']['version']=='1.0.0'
+            page.locator('#runs').select_option(original['id'])
+            page.get_by_role('button',name='▤   Screen & annotate').click()
+            page.locator('.record').first.wait_for()
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.set_viewport_size({'width':390,'height':844})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert not errors,errors
+            browser.close()
+        print('UI PASS: create, import, annotate, reload, dedupe, restore, revise, responsive layout, no JS errors')
+    finally:
+        server.shutdown();server.server_close();thread.join()
