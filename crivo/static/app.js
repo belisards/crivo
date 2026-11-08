@@ -1,24 +1,428 @@
-const $ = s => document.querySelector(s);
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let runs=[], methods=[], current=null, records=[], selected=null;
-const template={version:'1.0.0',method:'scoping',question:'What evidence exists about the phenomenon of interest?',pcc:{population:'Define units of analysis',concept:'Define the concept',context:'Define the context'},criteria:{period:'Specify exact start and end dates',publication:'Define eligible publication types',context:'Specify settings',mechanism:'Specify mechanism of interest',phenomenon:'Specify eligible outcomes or phenomena',evidence:'Quantitative, qualitative and mixed empirical studies; relevant reviews as context'},queries:[{name:'baseline-en',source:'openalex',language:'en',query:'("concept") AND ("context")',parameters:{per_page:100,max_pages:10,max_results:1000}}]};
-function notice(message,error=false){$('#notice').textContent=message;$('#notice').className=error?'error':'';}
-async function api(path,body){const res=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await res.json();if(!res.ok)throw Error(data.error||res.statusText);return data;}
-function safe(fn){return async e=>{try{await fn(e);}catch(err){notice(err.message,true);}};}
-function view(name){document.querySelectorAll('.view').forEach(el=>el.classList.toggle('hidden',el.id!==name));document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',el.dataset.view===name));}
-function stage(){return current?.snapshot.active_stage;}
-function latest(r){return r.annotations.filter(a=>!stage()||a.data.stage===stage()).at(-1);}
-function size(n){return n>=1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';}
-async function refresh(){runs=await api('runs');$('#runs').innerHTML=runs.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');if(!current||!runs.some(r=>r.id===current.id))current=runs[0]||null;else current=runs.find(r=>r.id===current.id);if(current){$('#runs').value=current.id;records=await api(`runs/${current.id}/records`);}else records=[];render();}
-function render(){renderSearch();if(!current)return;const priorFilter=$('#statusFilter').value;$('#statusFilter').innerHTML='<option value="all">All active records</option><option value="pending">Unreviewed</option><option value="with_text">Full text attached</option><option value="without_text">Full text missing</option>'+current.snapshot.method_snapshot.decisions.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');if([...$('#statusFilter').options].some(o=>o.value===priorFilter))$('#statusFilter').value=priorFilter;$('#runTitle').setAttribute('data-no-translate','');$('#question').setAttribute('data-no-translate','');$('#runTitle').textContent=current.name;$('#question').textContent=current.snapshot.question;$('#runVersion').textContent='PROTOCOL '+current.snapshot.version;$('#methodBadge').textContent=current.snapshot.method_snapshot.name;$('#snapshot').textContent=JSON.stringify(current.snapshot,null,2)+'\n\nSHA-256: '+current.hash;$('#export').href=`/api/runs/${current.id}/export`;const active=records.filter(r=>!r.duplicate_of), reviewed=active.filter(r=>latest(r));$('#stats').innerHTML=[[records.length,'Imported records'],[active.length,'Unique records'],[reviewed.length,'Reviewed records'],[active.length-reviewed.length,'Awaiting review']].map(([n,t])=>`<div class="stat"><strong>${n}</strong><span>${t}</span></div>`).join('');if(!selected||!active.some(r=>r.id===selected))selected=active[0]?.id;renderList();renderPaper();$('#duplicateList').innerHTML=records.filter(r=>r.duplicate_of).map(r=>`<div class="duplicate"><button data-restore="${r.id}" class="outline">Restore</button><strong>${esc(r.data.title)}</strong><br><small>${esc(r.duplicate_reason)} → ${esc(records.find(c=>c.id===r.duplicate_of)?.data.title)}</small></div>`).join('')||'<p class="muted">No linked duplicates.</p>';document.querySelectorAll('[data-restore]').forEach(b=>b.onclick=safe(async()=>{await api(`runs/${current.id}/restore`,{record_id:b.dataset.restore});await refresh();notice('Duplicate link removed.');}));}
-function renderList(){const q=$('#filter').value.toLowerCase(),filter=$('#statusFilter').value;const visible=records.filter(r=>!r.duplicate_of&&r.data.title.toLowerCase().includes(q)&&(filter==='all'||(filter==='pending'?!latest(r):filter==='with_text'?r.documents.length:filter==='without_text'?!r.documents.length:latest(r)?.data.decision===filter)));$('#recordList').innerHTML=visible.map(r=>`<button class="record ${r.id===selected?'selected':''}" data-record="${r.id}"><strong>${esc(r.data.title)}</strong><small>${esc(r.data.year||'Year unknown')} · ${esc(r.sources.map(s=>s.source).filter((s,i,a)=>a.indexOf(s)===i).join(', '))}</small>${r.documents.length?'<span class="tag">Full text</span>':''}<span class="tag ${esc(latest(r)?.data.decision||'')}">${esc(latest(r)?.data.decision||'Unreviewed')}</span></button>`).join('')||'<div class="empty">No matching records.</div>';document.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>{selected=b.dataset.record;renderList();renderPaper();});}
-function renderPaper(){const r=records.find(r=>r.id===selected);if(!r){$('#paper').innerHTML='<div class="empty">Import records to start screening.</div>';return;}const m=current.snapshot.method_snapshot,prev=r.annotations.at(-1),d=latest(r)?.data||{},earlier=r.annotations.filter(a=>stage()&&a.data.stage!==stage()).map(a=>`${a.data.stage} → ${a.data.decision}`).filter((v,i,a)=>a.lastIndexOf(v)===i);const options=(values,chosen)=>values.map(v=>`<option value="${esc(v)}" ${v===chosen?'selected':''}>${esc(v)}</option>`).join('');$('#paper').innerHTML=`<div class="eyebrow">RECORD / ${r.id.slice(0,8)} · ${esc(r.data.year||'UNDATED')}</div><h2>${esc(r.data.title)}</h2><div class="metadata">${esc(r.data.authors||'Authors not supplied')}<br>${esc(r.data.doi||'No DOI supplied')}</div><h3>Abstract</h3><div class="abstract">${esc(r.data.abstract||'Abstract unavailable. Missing information should be marked uncertain.')}</div><h3>Full text</h3>${r.documents.length?`<ul class="documents">${r.documents.map(doc=>`<li><a href="/api/runs/${current.id}/documents/${doc.id}" target="_blank" rel="noopener">${esc(doc.filename)}</a> <small>${esc(doc.media_type)} · ${size(doc.size)} · ${esc(doc.source)}${doc.note?' · '+esc(doc.note):''}</small></li>`).join('')}</ul>`:'<p class="muted">No full text attached. Missing full text is a retrieval gap, not a reason to exclude.</p>'}${earlier.length?`<p class="muted">Earlier stages: ${esc(earlier.join(' · '))}</p>`:''}<form id="annotationForm"><div class="section-title"><h3>Your assessment</h3><span class="tag">${latest(r)?'Revision':'New decision'}</span></div><details><summary>Method guidance & run criteria</summary><p>${esc(m.guidance)}</p><pre>${esc(JSON.stringify(current.snapshot.criteria,null,2))}</pre></details><div class="checks">${m.fields.map(f=>`<label>${esc(f)}<select name="check_${esc(f)}">${options(['uncertain','meets','fails'],d.checks?.[f]||'uncertain')}</select></label>`).join('')}</div><div class="formgrid"><label>Decision<select name="decision">${options(m.decisions,d.decision||(m.decisions.includes('incerto')?'incerto':m.decisions[0]))}</select></label><label>Stage<select name="stage">${options(m.stages,d.stage||stage()||m.stages[0])}</select></label><label>Reviewer<input name="reviewer" required value="${esc(d.reviewer||'Local reviewer')}"></label><label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${Object.entries(m.exclusion_codes).map(([k,v])=>`<option value="${esc(k)}" ${k===d.exclusion_code?'selected':''}>${esc(k)} · ${esc(v)}</option>`).join('')}</select></label></div><label>Rationale<textarea name="rationale" required rows="2">${esc(d.rationale||'')}</textarea></label><label>Evidence quote<textarea name="quote" rows="2" placeholder="Required for exclusion; preserve the original wording">${esc(d.quote||'')}</textarea></label><label>Page / section<input name="location" value="${esc(d.location||'')}"></label><label>Notes<textarea name="notes" rows="2">${esc(d.notes||'')}</textarea></label><div class="save"><span class="muted">Saved locally, with history</span><button>Save assessment</button></div></form><details><summary>Decision history (${r.annotations.length})</summary>${r.annotations.slice().reverse().map(a=>`<p><strong>${esc(a.data.decision)}</strong> · ${esc(a.data.reviewer)} (${esc(a.data.actor_type)}) · ${esc(a.created)}</p><pre>${esc(JSON.stringify(a.data,null,2))}</pre>`).join('')||'<p>No decisions yet.</p>'}</details><details><summary>Source provenance (${r.sources.length})</summary><pre>${esc(JSON.stringify(r.sources,null,2))}</pre></details>`;$('#annotationForm').onsubmit=safe(async e=>{e.preventDefault();const fd=new FormData(e.target),annotation=Object.fromEntries(fd);annotation.checks={};m.fields.forEach(f=>{annotation.checks[f]=annotation['check_'+f];delete annotation['check_'+f];});annotation.expected_previous=prev?.id||null;annotation.actor_type='human';await api(`runs/${current.id}/annotate`,{record_id:r.id,annotation});await refresh();notice('Assessment saved. Previous decisions remain in the history.');});}
-function openRun(config=template){$('#config').value=JSON.stringify(config,null,2);$('#methodSelect').value=config.method||'scoping';$('#runDialog').showModal();}
-$('#newRun').onclick=()=>openRun();$('#forkRun').onclick=()=>{if(current){const c=structuredClone(current.snapshot);delete c.method_snapshot;c.version=c.version+'-revision';openRun(c);}};$('#closeDialog').onclick=()=>$('#runDialog').close();$('#runForm').onsubmit=safe(async e=>{e.preventDefault();const config=JSON.parse($('#config').value);config.method=$('#methodSelect').value;current=await api('runs',{name:new FormData(e.target).get('name'),config});selected=null;$('#runDialog').close();await refresh();view('import');notice('Run created with a frozen parameter snapshot.');});$('#runs').onchange=safe(async e=>{current=runs.find(r=>r.id===e.target.value);selected=null;$('#dedupeResult').textContent='';$('#applyDedupe').classList.add('hidden');await refresh();});document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>view(b.dataset.view));$('#filter').oninput=renderList;$('#statusFilter').onchange=renderList;$('#importForm').onsubmit=safe(async e=>{e.preventDefault();if(!current)throw Error('Create a run first.');const fd=new FormData(e.target),data=JSON.parse(await fd.get('file').text());const result=await api(`runs/${current.id}/import`,{source:fd.get('source'),query:fd.get('query'),records:data});await refresh();view('screen');notice(`Imported ${result.added} new records; ${result.received} source records preserved.`);});$('#scan').onclick=safe(async()=>{if(!current)throw Error('Create a run first.');const result=await api(`runs/${current.id}/dedupe`);const label=id=>records.find(r=>r.id===id)?.data.title||id;$('#dedupeResult').innerHTML=`<h3>${result.matches.length} exact matches · ${result.candidates.length} candidates</h3>`+[...result.matches,...result.candidates].map(m=>`<div class="duplicate"><span class="tag">${esc(m.reason)}</span><p>${esc(label(m.record))}<br>↳ ${esc(label(m.canonical))}</p></div>`).join('');$('#applyDedupe').classList.toggle('hidden',!result.matches.length);});$('#applyDedupe').onclick=safe(async()=>{const result=await api(`runs/${current.id}/dedupe`,{});await refresh();$('#applyDedupe').classList.add('hidden');$('#dedupeResult').textContent='';notice(`${result.matches.length} duplicate links applied. Originals preserved.`);});
-(async()=>{try{methods=await api('methods');$('#methodSelect').innerHTML=methods.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');await refresh();}catch(e){notice(e.message,true);}})();
+// Crivo local workspace. Plain browser JavaScript, no build step.
+// Globals ($, esc, api, safe, view, notice) are part of the extension surface used by downstream apps.
 
+const $ = selector => document.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
-function renderSearch(){const queries=current?.snapshot.queries.filter(q=>q.source==='openalex')||[];$('#searchQuery').innerHTML=queries.map(q=>`<option value="${esc(q.name)}">${esc(q.name)}</option>`).join('');$('#executeSearch').disabled=!queries.length;showSearchParameters();}
-function showSearchParameters(){const q=current?.snapshot.queries.find(q=>q.name===$('#searchQuery').value);$('#searchParameters').textContent=q?JSON.stringify(q,null,2):'Add an OpenAlex query by creating a new run or revising this run.';}
-$('#searchQuery').onchange=showSearchParameters;
-$('#searchForm').onsubmit=safe(async e=>{e.preventDefault();if(!current)throw Error('Create a run first.');const button=$('#executeSearch');button.disabled=true;$('#searchStatus').textContent='Searching OpenAlex…';try{const result=await api(`runs/${current.id}/search`,{provider:'openalex',query_name:$('#searchQuery').value});await refresh();$('#searchStatus').textContent=`${result.received} records retrieved. Complete search saved with provenance.`;notice('OpenAlex search completed.');}catch(error){$('#searchStatus').textContent=error.message;throw error;}finally{button.disabled=false;}});
+let runs = [];
+let methods = [];
+let current = null;
+let records = [];
+let selected = null;
+
+const template = {
+  version: '1.0.0',
+  method: 'scoping',
+  question: 'What evidence exists about the phenomenon of interest?',
+  pcc: {population: 'Define units of analysis', concept: 'Define the concept', context: 'Define the context'},
+  criteria: {
+    period: 'Specify exact start and end dates',
+    publication: 'Define eligible publication types',
+    context: 'Specify settings',
+    mechanism: 'Specify mechanism of interest',
+    phenomenon: 'Specify eligible outcomes or phenomena',
+    evidence: 'Quantitative, qualitative and mixed empirical studies; relevant reviews as context',
+  },
+  queries: [{
+    name: 'baseline-en', source: 'openalex', language: 'en', query: '("concept") AND ("context")',
+    parameters: {per_page: 100, max_pages: 10, max_results: 1000},
+  }],
+};
+
+// ---- Infrastructure ---------------------------------------------------------
+
+function notice(message, error = false) {
+  $('#notice').textContent = message;
+  $('#notice').className = error ? 'error' : '';
+}
+
+async function api(path, body) {
+  const options = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const res = await fetch('/api/' + path, options);
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw Error(`The server returned an unexpected response (HTTP ${res.status}).`);
+  }
+  if (!res.ok) throw Error(data.error || res.statusText);
+  return data;
+}
+
+function safe(fn) {
+  return async event => {
+    try {
+      await fn(event);
+    } catch (err) {
+      notice(err.message, true);
+    }
+  };
+}
+
+function view(name) {
+  document.querySelectorAll('.view').forEach(el => el.classList.toggle('hidden', el.id !== name));
+  document.querySelectorAll('nav button').forEach(el => el.classList.toggle('active', el.dataset.view === name));
+}
+
+// ---- Record state -----------------------------------------------------------
+
+function stage() {
+  return current?.snapshot.active_stage;
+}
+
+function stageLabel(name) {
+  return {title_abstract: 'T/A', full_text: 'Full text'}[name] || name;
+}
+
+// Latest judgment in the run's active stage (or overall when the run has none).
+function latest(record) {
+  return record.annotations.filter(a => !stage() || a.data.stage === stage()).at(-1);
+}
+
+function size(bytes) {
+  return bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + ' MB' : Math.ceil(bytes / 1e3) + ' KB';
+}
+
+function options(values, chosen) {
+  return values.map(v => `<option value="${esc(v)}" ${v === chosen ? 'selected' : ''}>${esc(v)}</option>`).join('');
+}
+
+function activeRecords() {
+  return records.filter(r => !r.duplicate_of);
+}
+
+function matchesFilter(record, filter) {
+  switch (filter) {
+    case 'all': return true;
+    case 'pending': return !latest(record);
+    case 'with_text': return record.documents.length > 0;
+    case 'without_text': return record.documents.length === 0;
+    default: return latest(record)?.data.decision === filter;
+  }
+}
+
+// ---- Rendering --------------------------------------------------------------
+
+async function refresh() {
+  runs = await api('runs');
+  $('#runs').innerHTML = runs.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+  current = runs.find(r => r.id === current?.id) || runs[0] || null;
+  if (current) {
+    $('#runs').value = current.id;
+    records = await api(`runs/${current.id}/records`);
+  } else {
+    records = [];
+  }
+  render();
+}
+
+function render() {
+  renderSearch();
+  if (!current) return;
+  const method = current.snapshot.method_snapshot;
+  const priorFilter = $('#statusFilter').value;
+  $('#statusFilter').innerHTML =
+    '<option value="all">All active records</option><option value="pending">Unreviewed</option>' +
+    '<option value="with_text">Full text attached</option><option value="without_text">Full text missing</option>' +
+    method.decisions.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  if ([...$('#statusFilter').options].some(o => o.value === priorFilter)) $('#statusFilter').value = priorFilter;
+
+  $('#runTitle').setAttribute('data-no-translate', '');
+  $('#question').setAttribute('data-no-translate', '');
+  $('#runTitle').textContent = current.name;
+  $('#question').textContent = current.snapshot.question;
+  $('#runVersion').textContent = 'PROTOCOL ' + current.snapshot.version;
+  $('#methodBadge').textContent = method.name;
+  $('#snapshot').textContent = JSON.stringify(current.snapshot, null, 2) + '\n\nSHA-256: ' + current.hash;
+  $('#export').href = `/api/runs/${current.id}/export`;
+
+  renderStats();
+  const active = activeRecords();
+  if (!selected || !active.some(r => r.id === selected)) selected = active[0]?.id;
+  renderList();
+  renderPaper();
+  renderDuplicates();
+}
+
+function renderStats() {
+  const active = activeRecords();
+  const reviewed = active.filter(r => latest(r)).length;
+  const tiles = stage() === 'full_text'
+    ? [
+      [active.length, 'Records in this run'],
+      [active.filter(r => r.annotations.some(a => a.data.stage === 'title_abstract')).length, 'Title/abstract screened'],
+      [reviewed, 'Full text reviewed'],
+      [active.length - reviewed, 'Awaiting full-text review'],
+    ]
+    : [
+      [records.length, 'Imported records'],
+      [active.length, 'Unique records'],
+      [reviewed, 'Reviewed records'],
+      [active.length - reviewed, 'Awaiting review'],
+    ];
+  $('#stats').innerHTML = tiles.map(([n, label]) => `<div class="stat"><strong>${n}</strong><span>${label}</span></div>`).join('');
+}
+
+function recordTags(record) {
+  const tags = [];
+  if (record.documents.length) tags.push('<span class="tag">Full text</span>');
+  const decision = latest(record)?.data.decision;
+  const previous = record.annotations.at(-1)?.data;
+  if (stage() && !decision && previous) {
+    tags.push(`<span class="tag ${esc(previous.decision)}">${esc(stageLabel(previous.stage))} · ${esc(previous.decision)}</span>`);
+  }
+  tags.push(`<span class="tag ${esc(decision || '')}">${esc(decision || (stage() ? 'Pending' : 'Unreviewed'))}</span>`);
+  return tags.join('');
+}
+
+function visibleRecords() {
+  const query = $('#filter').value.toLowerCase();
+  const filter = $('#statusFilter').value;
+  return activeRecords().filter(r => r.data.title.toLowerCase().includes(query) && matchesFilter(r, filter));
+}
+
+function renderList() {
+  const sources = r => r.sources.map(s => s.source).filter((s, i, all) => all.indexOf(s) === i).join(', ');
+  $('#recordList').innerHTML = visibleRecords().map(r => `
+    <button class="record ${r.id === selected ? 'selected' : ''}" data-record="${r.id}">
+      <strong>${esc(r.data.title)}</strong>
+      <small>${esc(r.data.year || 'Year unknown')} · ${esc(sources(r))}</small>
+      ${recordTags(r)}
+    </button>`).join('') || '<div class="empty">No matching records.</div>';
+  document.querySelectorAll('[data-record]').forEach(button => {
+    button.onclick = () => select(button.dataset.record);
+  });
+}
+
+function select(id) {
+  selected = id;
+  renderList();
+  renderPaper();
+  document.querySelector(`[data-record="${id}"]`)?.scrollIntoView({block: 'nearest'});
+}
+
+function fullTextSection(record) {
+  const documents = record.documents.length
+    ? `<ul class="documents">${record.documents.map(doc => `
+        <li>
+          <a href="/api/runs/${current.id}/documents/${doc.id}" target="_blank" rel="noopener">${esc(doc.filename)}</a>
+          <small>${esc(doc.media_type)} · ${size(doc.size)} · ${esc(doc.source)}${doc.note ? ' · ' + esc(doc.note) : ''}</small>
+        </li>`).join('')}</ul>`
+    : '<p class="muted">No full text attached. Missing full text is a retrieval gap, not a reason to exclude.</p>';
+  const earlier = record.annotations
+    .filter(a => stage() && a.data.stage !== stage())
+    .map(a => `${stageLabel(a.data.stage)} → ${a.data.decision}`)
+    .filter((v, i, all) => all.lastIndexOf(v) === i);
+  return `<h3>Full text</h3>${documents}${earlier.length ? `<p class="muted">Earlier stages: ${esc(earlier.join(' · '))}</p>` : ''}`;
+}
+
+function assessmentForm(record, method, data) {
+  const defaultDecision = data.decision || (method.decisions.includes('incerto') ? 'incerto' : method.decisions[0]);
+  const exclusionOptions = Object.entries(method.exclusion_codes)
+    .map(([code, label]) => `<option value="${esc(code)}" ${code === data.exclusion_code ? 'selected' : ''}>${esc(code)} · ${esc(label)}</option>`)
+    .join('');
+  return `
+    <form id="annotationForm">
+      <div class="section-title"><h3>Your assessment</h3><span class="tag">${latest(record) ? 'Revision' : 'New decision'}</span></div>
+      <details><summary>Method guidance & run criteria</summary><p>${esc(method.guidance)}</p><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
+      <div class="checks">${method.fields.map(f => `<label>${esc(f)}<select name="check_${esc(f)}">${options(['uncertain', 'meets', 'fails'], data.checks?.[f] || 'uncertain')}</select></label>`).join('')}</div>
+      <div class="formgrid">
+        <label>Decision<select name="decision">${options(method.decisions, defaultDecision)}</select></label>
+        <label>Stage<select name="stage">${options(method.stages, data.stage || stage() || method.stages[0])}</select></label>
+        <label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label>
+        <label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${exclusionOptions}</select></label>
+      </div>
+      <label>Rationale<textarea name="rationale" required rows="2">${esc(data.rationale || '')}</textarea></label>
+      <label>Evidence quote<textarea name="quote" rows="2" placeholder="Required for exclusion; preserve the original wording">${esc(data.quote || '')}</textarea></label>
+      <label>Page / section<input name="location" value="${esc(data.location || '')}"></label>
+      <label>Notes<textarea name="notes" rows="2">${esc(data.notes || '')}</textarea></label>
+      <div class="save"><span class="muted">Saved locally, with history</span><button>Save assessment</button></div>
+    </form>`;
+}
+
+function renderPaper() {
+  const record = records.find(r => r.id === selected);
+  if (!record) {
+    $('#paper').innerHTML = '<div class="empty">Import records to start screening.</div>';
+    return;
+  }
+  const method = current.snapshot.method_snapshot;
+  const previous = record.annotations.at(-1);
+  const data = latest(record)?.data || {};
+  $('#paper').innerHTML = `
+    <div class="eyebrow">RECORD / ${record.id.slice(0, 8)} · ${esc(record.data.year || 'UNDATED')}</div>
+    <h2>${esc(record.data.title)}</h2>
+    <div class="metadata">${esc(record.data.authors || 'Authors not supplied')}<br>${esc(record.data.doi || 'No DOI supplied')}</div>
+    <h3>Abstract</h3>
+    <div class="abstract">${esc(record.data.abstract || 'Abstract unavailable. Missing information should be marked uncertain.')}</div>
+    ${fullTextSection(record)}
+    ${assessmentForm(record, method, data)}
+    <details><summary>Decision history (${record.annotations.length})</summary>${record.annotations.slice().reverse().map(a => `
+      <p><strong>${esc(a.data.decision)}</strong> · ${esc(a.data.reviewer)} (${esc(a.data.actor_type)}) · ${esc(a.created)}</p>
+      <pre>${esc(JSON.stringify(a.data, null, 2))}</pre>`).join('') || '<p>No decisions yet.</p>'}</details>
+    <details><summary>Source provenance (${record.sources.length})</summary><pre>${esc(JSON.stringify(record.sources, null, 2))}</pre></details>`;
+
+  $('#annotationForm').onsubmit = safe(async event => {
+    event.preventDefault();
+    const annotation = Object.fromEntries(new FormData(event.target));
+    annotation.checks = {};
+    for (const field of method.fields) {
+      annotation.checks[field] = annotation['check_' + field];
+      delete annotation['check_' + field];
+    }
+    // The server rejects the save if someone else decided in the meantime.
+    annotation.expected_previous = previous?.id || null;
+    annotation.actor_type = 'human';
+    await api(`runs/${current.id}/annotate`, {record_id: record.id, annotation});
+    await refresh();
+    notice('Assessment saved. Previous decisions remain in the history.');
+  });
+}
+
+function renderDuplicates() {
+  const title = id => records.find(r => r.id === id)?.data.title;
+  $('#duplicateList').innerHTML = records.filter(r => r.duplicate_of).map(r => `
+    <div class="duplicate">
+      <button data-restore="${r.id}" class="outline">Restore</button>
+      <strong>${esc(r.data.title)}</strong><br>
+      <small>${esc(r.duplicate_reason)} → ${esc(title(r.duplicate_of))}</small>
+    </div>`).join('') || '<p class="muted">No linked duplicates.</p>';
+  document.querySelectorAll('[data-restore]').forEach(button => {
+    button.onclick = safe(async () => {
+      await api(`runs/${current.id}/restore`, {record_id: button.dataset.restore});
+      await refresh();
+      notice('Duplicate link removed.');
+    });
+  });
+}
+
+function renderSearch() {
+  const queries = current?.snapshot.queries.filter(q => q.source === 'openalex') || [];
+  $('#searchQuery').innerHTML = queries.map(q => `<option value="${esc(q.name)}">${esc(q.name)}</option>`).join('');
+  $('#executeSearch').disabled = !queries.length;
+  showSearchParameters();
+}
+
+function showSearchParameters() {
+  const query = current?.snapshot.queries.find(q => q.name === $('#searchQuery').value);
+  $('#searchParameters').textContent = query
+    ? JSON.stringify(query, null, 2)
+    : 'Add an OpenAlex query by creating a new run or revising this run.';
+}
+
+// ---- Runs, import, deduplication and search ---------------------------------
+
+function openRun(config = template) {
+  $('#config').value = JSON.stringify(config, null, 2);
+  $('#methodSelect').value = config.method || 'scoping';
+  $('#runDialog').showModal();
+}
+
+function requireRun() {
+  if (!current) throw Error('Create a run first.');
+}
+
+$('#newRun').onclick = () => openRun();
+$('#forkRun').onclick = () => {
+  if (!current) return;
+  const config = structuredClone(current.snapshot);
+  delete config.method_snapshot;
+  config.version += '-revision';
+  openRun(config);
+};
+$('#closeDialog').onclick = () => $('#runDialog').close();
+
+$('#runForm').onsubmit = safe(async event => {
+  event.preventDefault();
+  const config = JSON.parse($('#config').value);
+  config.method = $('#methodSelect').value;
+  current = await api('runs', {name: new FormData(event.target).get('name'), config});
+  selected = null;
+  $('#runDialog').close();
+  await refresh();
+  view('import');
+  notice('Run created with a frozen parameter snapshot.');
+});
+
+$('#runs').onchange = safe(async event => {
+  current = runs.find(r => r.id === event.target.value);
+  selected = null;
+  $('#dedupeResult').textContent = '';
+  $('#applyDedupe').classList.add('hidden');
+  await refresh();
+});
+
+document.querySelectorAll('nav button').forEach(button => {
+  button.onclick = () => view(button.dataset.view);
+});
+$('#filter').oninput = renderList;
+$('#statusFilter').onchange = renderList;
+
+$('#importForm').onsubmit = safe(async event => {
+  event.preventDefault();
+  requireRun();
+  const form = new FormData(event.target);
+  const data = JSON.parse(await form.get('file').text());
+  const result = await api(`runs/${current.id}/import`, {source: form.get('source'), query: form.get('query'), records: data});
+  await refresh();
+  view('screen');
+  notice(`Imported ${result.added} new records; ${result.received} source records preserved.`);
+});
+
+$('#scan').onclick = safe(async () => {
+  requireRun();
+  const result = await api(`runs/${current.id}/dedupe`);
+  const title = id => records.find(r => r.id === id)?.data.title || id;
+  $('#dedupeResult').innerHTML = `<h3>${result.matches.length} exact matches · ${result.candidates.length} candidates</h3>` +
+    [...result.matches, ...result.candidates].map(m => `
+      <div class="duplicate"><span class="tag">${esc(m.reason)}</span><p>${esc(title(m.record))}<br>↳ ${esc(title(m.canonical))}</p></div>`).join('');
+  $('#applyDedupe').classList.toggle('hidden', !result.matches.length);
+});
+
+$('#applyDedupe').onclick = safe(async () => {
+  const result = await api(`runs/${current.id}/dedupe`, {});
+  await refresh();
+  $('#applyDedupe').classList.add('hidden');
+  $('#dedupeResult').textContent = '';
+  notice(`${result.matches.length} duplicate links applied. Originals preserved.`);
+});
+
+$('#searchQuery').onchange = showSearchParameters;
+$('#searchForm').onsubmit = safe(async event => {
+  event.preventDefault();
+  requireRun();
+  const button = $('#executeSearch');
+  button.disabled = true;
+  $('#searchStatus').textContent = 'Searching OpenAlex…';
+  try {
+    const result = await api(`runs/${current.id}/search`, {provider: 'openalex', query_name: $('#searchQuery').value});
+    await refresh();
+    $('#searchStatus').textContent = `${result.received} records retrieved. Complete search saved with provenance.`;
+    notice('OpenAlex search completed.');
+  } catch (error) {
+    $('#searchStatus').textContent = error.message;
+    throw error;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// j / k move through the visible queue while screening, unless the user is typing.
+document.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea, select, dialog')) return;
+  if (!['j', 'k'].includes(event.key) || $('#screen').classList.contains('hidden')) return;
+  const ids = visibleRecords().map(r => r.id);
+  const next = ids[ids.indexOf(selected) + (event.key === 'j' ? 1 : -1)];
+  if (next) select(next);
+});
+
+(async () => {
+  try {
+    fetch('/health').then(r => r.json()).then(h => { $('#version').textContent = 'v' + h.version; }).catch(() => {});
+    methods = await api('methods');
+    $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+    await refresh();
+  } catch (error) {
+    notice(error.message, true);
+  }
+})();
