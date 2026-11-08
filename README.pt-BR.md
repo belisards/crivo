@@ -1,41 +1,94 @@
-# Crivo core
+# Crivo
 
-**Ferramenta local de revisão de literatura.** Interface em português e inglês,
-CLI/API JSON e OpenAlex como único conector de busca incluído. Python 3.11+,
-licença MIT e nenhuma dependência de execução. Repositório privado por enquanto.
+**Da pergunta de pesquisa a uma revisão que você consegue acompanhar.**
+
+Encontre artigos, organize as evidências e registre por que cada estudo entra
+ou sai da sua revisão. O Crivo roda no seu computador, com busca no OpenAlex e
+um fluxo de revisão de escopo. Trabalhe em português ou inglês, por conta própria
+ou com a ajuda de um agente de IA.
+
+[Read in English](README.md)
+
+## Comece com este prompt
+
+Abra este projeto no seu agente de programação com IA, substitua **[SEU TEMA]**
+e cole:
+
+```text
+Me ajude a começar uma revisão de escopo sobre [SEU TEMA] usando o Crivo.
+Faça as perguntas essenciais para definir o escopo e me ajude a formular
+uma pergunta de pesquisa, critérios de inclusão/exclusão e uma consulta
+no OpenAlex. Crie uma rodada piloto nomeada e abra o espaço local para
+que eu confira essas escolhas antes da busca. Explique cada etapa em
+linguagem simples.
+```
+
+Seu tema pode ser, por exemplo, *como estudantes universitários usam IA generativa
+na escrita*, *calor urbano e saúde pública* ou *exposição política em plataformas
+de vídeo*. Você pode começar com uma ideia inicial e refiná-la com seu agente.
+
+**Use o agente de sua preferência.** O Crivo oferece ferramentas estruturadas e
+um registro do trabalho; ele não inclui um modelo de IA nem exige uma assinatura
+de modelo. A interface também funciona sem agente. Se você usar um serviço de IA
+externo, o material compartilhado com ele segue a política de dados desse serviço.
+
+## Um caminho mais claro pela literatura
+
+| O que você quer fazer | Como o Crivo ajuda |
+|---|---|
+| Transformar um tema em uma revisão viável | Reúna pergunta, critérios e consulta em uma rodada nomeada. |
+| Encontrar um conjunto inicial de artigos | Busque no OpenAlex ou importe registros que você já tem. |
+| Gastar menos tempo com duplicatas | Confira correspondências e vincule duplicatas de forma reversível. |
+| Ler e decidir com contexto | Registre decisões, notas, trechos de evidência e incertezas. |
+| Mudar de ideia sem perder o trabalho | Preserve decisões anteriores e crie novas versões do protocolo. |
+| Explicar como chegou aos resultados | Exporte registros, proveniência das fontes e histórico de decisões. |
+
+O primeiro objetivo é um **piloto pequeno que você consiga conferir**, não uma
+revisão pronta. Teste a consulta, leia alguns registros e refine o escopo em uma
+nova rodada quando necessário. O Crivo mantém essas versões separadas.
+
+## Prefere começar por conta própria?
+
+Na pasta do projeto, com Python 3.11 ou superior instalado:
 
 ```sh
 python -m crivo serve
 ```
 
-Abra <http://127.0.0.1:8765>. O espaço de revisão abre diretamente, sem conta ou
-login. O servidor aceita apenas conexões locais. Os dados ficam em
-`.workspace/crivo.sqlite`, fora do Git.
+Abra **<http://127.0.0.1:8765>**. Ao executar a partir desta pasta, você não precisa
+de conta no Crivo, etapa de instalação ou pacotes adicionais de execução.
 
-## Núcleo e aplicação são projetos separados
+1. **Crie uma rodada.** Escolha um nome e descreva sua pergunta e seus critérios.
+2. **Traga os artigos.** Use Buscar no OpenAlex ou importe um arquivo JSON.
+3. **Faça a triagem.** Confira duplicatas, leia os registros e salve suas avaliações.
 
-O núcleo inclui rodadas versionadas, critérios e consultas congeladas, método de
-revisão de escopo, anotações com histórico, deduplicação reversível, proveniência,
-exportação e integração com OpenAlex. A aplicação privada depende do núcleo e
-cuida de autenticação, convites, página inicial, hospedagem e futuras extensões.
-O núcleo não conhece nem depende da aplicação.
+Quer experimentar antes de fazer uma busca real? Crie uma rodada e importe
+[`examples/records.json`](examples/records.json). São seis registros **fictícios**,
+incluindo uma duplicata, para explorar o fluxo sem uma chave de API.
 
-Use **Buscar no OpenAlex** para executar uma consulta nomeada do protocolo.
-Configure `OPENALEX_API_KEY` no ambiente local para paginação. Nunca salve a chave
-nos parâmetros da revisão. Não é necessário criar conta no Crivo.
+O editor de protocolo usa JSON. Seu agente pode ajudar a preenchê-lo; o
+[protocolo de exemplo](examples/openalex-protocol.json) também serve de ponto de
+partida. Seus dados ficam em `.workspace/crivo.sqlite`, fora do Git. O servidor
+aceita apenas conexões locais. Ao executar uma busca, a consulta é enviada ao OpenAlex.
 
-```sh
-python -m crivo create 'piloto' examples/openalex-protocol.json
-python -m crivo search RUN openalex openalex-baseline-en
-```
+## Busca no OpenAlex
 
-Substitua RUN pelo ID retornado. Limites padrão: 100 registros por página,
-10 páginas e 1.000 resultados. Uma busca que ultrapassa os limites ou falha na
-paginação não é importada parcialmente. As respostas originais e a proveniência
-da busca concluída ficam no arquivo de exportação.
+Configure `OPENALEX_API_KEY` no ambiente local para paginação. Nunca coloque a
+chave no protocolo, em um prompt ou no repositório. Use **Buscar no OpenAlex**
+para executar uma consulta nomeada da rodada. Limites padrão: 100 registros por
+página, 10 páginas e 1.000 resultados. Uma busca incompleta não é importada como
+se estivesse concluída. [Detalhes do conector](docs/openalex.md).
 
-`examples/records.json` oferece dados sintéticos para testar sem acesso à rede.
-A ferramenta apoia a revisão sem alegar conformidade automática com JBI ou PRISMA.
+## Um núcleo local, uma aplicação separada
 
-[Documentação completa](README.md) · [OpenAlex](docs/openalex.md) ·
+Este é o núcleo com licença MIT; o acesso ao repositório continua privado por
+enquanto. Contas, convites e hospedagem pertencem à aplicação desenvolvida
+separadamente. O núcleo oferece o fluxo de revisão, OpenAlex, CLI/API e extensões.
+
+A ferramenta apoia seu julgamento, sem alegar conformidade automática com JBI
+ou PRISMA. Incerteza não equivale a exclusão; avançar para o texto completo não
+é inclusão definitiva. As anotações usam trechos e referências de página, sem
+visualizador de PDF embutido.
+
+[Documentação técnica e comandos](README.md#openalex) ·
 [Arquitetura](docs/architecture.md) · [API](docs/api.md)

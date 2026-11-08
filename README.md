@@ -1,45 +1,78 @@
-# Crivo core
+# Crivo
 
-**A local literature-review toolkit.** Run it on your own computer, with a
-browser interface, a JSON CLI/API, and OpenAlex as the only built-in search
-connector. Python 3.11+, MIT licensed, no runtime dependencies.
+**From a research question to a review you can follow.**
 
-The repository is **private for now**. It contains the reusable core, not the
-owner's hosted application or research data. [Leia em português](README.pt-BR.md).
+Find papers, organize your evidence, and keep track of why each study stays or
+goes. Crivo is a literature-review workspace that runs on your computer, with
+OpenAlex search and a built-in scoping-review workflow. Work in English or
+Portuguese, on your own or alongside an AI agent.
 
-## Start locally
+[Leia em português](README.pt-BR.md)
+
+## Start with this prompt
+
+Open this project in your AI coding agent, replace **[YOUR TOPIC]**, and paste:
+
+```text
+Help me start a scoping review on [YOUR TOPIC] using Crivo.
+Ask me the essential questions to define the scope, then help me draft
+my research question, inclusion/exclusion criteria, and an OpenAlex query.
+Create a named pilot run and open the local workspace so I can review
+those choices before searching. Explain each step in plain language.
+```
+
+For example, your topic could be *how university students use generative AI for
+writing*, *urban heat and public health*, or *political exposure on video platforms*.
+A rough topic is enough to begin—you can refine it with your agent.
+
+**Bring your own agent.** Crivo gives it structured tools and a record of the
+work; it does not include an AI model or require a model subscription. You can
+also use the browser interface without an agent. If you use an external AI
+service, the material you share with that service follows its own data policy.
+
+## A clearer path through the literature
+
+| What you want to do | How Crivo helps |
+|---|---|
+| Turn a topic into a manageable review | Put your question, criteria and search into a named run. |
+| Find a starting set of papers | Search OpenAlex, or import records you already have. |
+| Spend less time on duplicate records | Preview possible duplicates and link exact matches reversibly. |
+| Read and decide with context | Record decisions, notes, evidence quotes and uncertainty together. |
+| Change your mind without losing your work | Keep earlier decisions and create new versions of your protocol. |
+| Explain how you reached your results | Export records, source provenance and decision history. |
+
+Your first goal is a **small, inspectable pilot**, not a finished review.
+Try your query, read a few records, and refine the scope in a new run when needed.
+Crivo keeps those versions separate so you can see what changed.
+
+## Prefer to start yourself?
+
+From this project folder, with Python 3.11 or later installed:
 
 ```sh
 python -m crivo serve
 ```
 
-Open <http://127.0.0.1:8765>. The review workspace opens directly, without login.
-The server binds only to `127.0.0.1`. It has no remote-host flag or account system.
-Local data defaults to `.workspace/crivo.sqlite` and is ignored by Git.
+Open **<http://127.0.0.1:8765>**. No Crivo account, installation step or runtime
+packages are needed when running from the source folder.
 
-Optional installation:
+1. **Create a run.** Give it a memorable name and describe your question and criteria.
+2. **Bring in papers.** Use Search OpenAlex, or import a JSON file.
+3. **Screen and annotate.** Review duplicates, read records and save your assessments.
 
-```sh
-python -m venv .venv
-.venv/bin/python -m pip install -e .
-.venv/bin/crivo serve
-```
+Want to explore before doing a real search? Create a run and import
+[`examples/records.json`](examples/records.json). It contains six **fictional**
+records, including a duplicate, so you can try the workflow without an API key.
 
-## What belongs in the core
+The protocol editor currently uses JSON. Your agent can help prepare it; the
+[example protocol](examples/openalex-protocol.json) is another starting point.
+Your workspace stays in `.workspace/crivo.sqlite`, outside Git. The server is
+local-only. An OpenAlex API key is needed for pagination; see the search guide
+below. Your search queries are sent to OpenAlex when you execute them.
 
-- Named, versioned runs freezing questions, PCC, criteria, queries and methods.
-- The scoping-review workflow: advance, uncertain, context and exclude; title/
-  abstract and full-text stages, evidence quotes and preserved decision history.
-- Conservative deduplication with preview, reversible links and source provenance.
-- Local English/Portuguese annotation UI, JSON import, complete audit exports.
-- OpenAlex search with explicit request limits, cursor pagination, raw responses
-  and provenance. Incomplete retrievals never silently become imported datasets.
-- Python API, JSON CLI/HTTP API and method/search extension contracts for agents
-  and downstream applications. Credentials never belong in protocol snapshots.
-
-**Outside the core:** user accounts, invitations, login providers, hosted landing
-pages, deployment configuration, access-control policy, and private instance data.
-Those belong in a separate application that depends on this package.
+**Project status:** MIT-licensed core, with repository access private for now.
+The separate hosted application is developed independently. This repository is
+the local toolkit; it has no login or invitation system.
 
 ## OpenAlex
 
