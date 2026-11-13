@@ -53,6 +53,11 @@ MIGRATIONS = [
         definition TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
     CREATE INDEX IF NOT EXISTS filters_run ON filters(run_id);
     """,
+    """
+    CREATE TABLE IF NOT EXISTS eligibility_reviews(id TEXT PRIMARY KEY,
+        record_id TEXT NOT NULL REFERENCES records(id), created TEXT NOT NULL, data TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS eligibility_record ON eligibility_reviews(record_id);
+    """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -228,10 +233,12 @@ class Store:
 
     def records(self, rid):
         self.run(rid)
-        annotations, sources, documents = defaultdict(list), defaultdict(list), defaultdict(list)
+        annotations, sources, documents, eligibility = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
         with self.connect() as db:
             rows = db.execute('SELECT * FROM records WHERE run_id=? ORDER BY rowid', (rid,)).fetchall()
             in_run = 'SELECT id FROM records WHERE run_id=?'
+            for review in db.execute(f'SELECT * FROM eligibility_reviews WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
+                eligibility[review['record_id']].append(unpack(review, 'data'))
             for a in db.execute(f'SELECT * FROM annotations WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
                 annotations[a['record_id']].append(unpack(a, 'data'))
             for s in db.execute(
@@ -247,6 +254,7 @@ class Store:
         result = []
         for r in rows:
             item = {**unpack(r, 'data'), 'annotations': annotations[r['id']], 'documents': documents[r['id']], 'sources': sources[r['id']]}
+            item['eligibility'] = eligibility[r['id']]
             item['filters'] = [
                 {'filter_id': f['id'], 'name': f['definition']['name'], **keyword.evaluate(f['definition'], item['data'])} for f in active
             ]
@@ -323,6 +331,39 @@ class Store:
             self.event(db, rid, 'duplicate_restored', {'record_id': record_id})
         return {'restored': record_id}
 
+    def review_eligibility(self, rid, record_id, data):
+        """Append a full-text eligibility judgment without rewriting coding or run criteria."""
+        method = self.run(rid)['snapshot']['method_snapshot']
+        if 'full_text' not in method['stages']:
+            raise CrivoError('This method has no full-text stage')
+        if not isinstance(data, dict) or data.get('decision') not in ('retain', 'exclude', 'uncertain'):
+            raise CrivoError('Choose retain, exclude or uncertain')
+        required(data.get('reviewer'), 'reviewer')
+        required(data.get('rationale'), 'rationale')
+        if data.get('actor_type', 'human') not in ('human', 'agent'):
+            raise CrivoError('actor_type must be human or agent')
+        for field in ('quote', 'location', 'notes'):
+            if field in data and not isinstance(data[field], str):
+                raise CrivoError(f'{field} must be text')
+        if data['decision'] == 'exclude':
+            if data.get('exclusion_code') not in method['exclusion_codes']:
+                raise CrivoError('Exclusion requires an active exclusion code')
+            if not (data.get('quote', '').strip() or data.get('location', '').strip()):
+                raise CrivoError('Exclusion requires a supporting quote or page / section reference')
+        aid = uuid.uuid4().hex
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
+                raise NotFound('Record not found in this run')
+            latest = db.execute('SELECT id FROM eligibility_reviews WHERE record_id=? ORDER BY rowid DESC LIMIT 1', (record_id,)).fetchone()
+            previous = latest['id'] if latest else None
+            if data.get('expected_previous') != previous:
+                raise Conflict('Eligibility changed: reload history before saving')
+            saved = {**data, 'actor_type': data.get('actor_type', 'human'), 'supersedes': previous}
+            db.execute('INSERT INTO eligibility_reviews VALUES(?,?,?,?)', (aid, record_id, stamp(), encode(saved)))
+            self.event(db, rid, 'eligibility_review', {'review_id': aid, 'record_id': record_id})
+        return {'id': aid, **saved}
+
     def annotate(self, rid, record_id, data):
         validate_annotation(data, self.run(rid)['snapshot']['method_snapshot'])
         aid = uuid.uuid4().hex
@@ -330,6 +371,14 @@ class Store:
             db.execute('BEGIN IMMEDIATE')
             if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
                 raise NotFound('Record not found in this run')
+            if data['stage'] == 'full_text':
+                eligible = db.execute(
+                    'SELECT id,data FROM eligibility_reviews WHERE record_id=? ORDER BY rowid DESC LIMIT 1', (record_id,)
+                ).fetchone()
+                if not eligible or json.loads(eligible['data'])['decision'] != 'retain':
+                    raise CrivoError('Retain this paper in full-text eligibility before detailed coding')
+                if data.get('expected_eligibility') != eligible['id']:
+                    raise Conflict('Eligibility changed: reload history before coding')
             latest = db.execute('SELECT id FROM annotations WHERE record_id=? ORDER BY rowid DESC LIMIT 1', (record_id,)).fetchone()
             previous = latest['id'] if latest else None
             if data.get('expected_previous') != previous:

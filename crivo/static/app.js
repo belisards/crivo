@@ -11,6 +11,81 @@ let records = [];
 let selected = null;
 let keywordFilters = [];
 let pendingFilter = null;
+let dirty = false;
+let saving = false;
+let reviewStep = 'eligibility';
+let section = 'screen';
+let pushNext = false;
+let readerFontSize = 18;
+let readerView = null;
+let mobileScroll = {};
+const readerCache = new Map();
+const eligibilityLabels = {retain: 'Retain for coding', exclude: 'Exclude', uncertain: 'Unsure / revisit'};
+function eligibilityMode() { return stage() === 'full_text' && reviewStep === 'eligibility'; }
+function eligibilityOf(record) { return record.eligibility?.at(-1); }
+function switchReviewStep(step) {
+  if (!mayLeave()) return;
+  dirty = false;
+  reviewStep = step;
+  $('#statusFilter').value = 'all';
+  selected = null;
+  pushNext = true;
+  render();
+}
+
+
+function mayLeave() {
+  return !saving && (!dirty || confirm(translateText('Discard this unsaved assessment?')));
+}
+
+function toggleFocus(enabled) {
+  document.body.classList.toggle('review-focus', enabled);
+  $('#focusToggle').setAttribute('aria-pressed', String(enabled));
+  $('#focusToggle').textContent = enabled ? 'Exit focus mode' : 'Focus mode';
+  syncStickyOffsets();
+}
+
+function mobilePane(decide, scroll = false) {
+  const switching = scroll && matchMedia('(max-width:760px)').matches && document.body.classList.contains('mobile-assess') !== decide;
+  if (switching) mobileScroll[decide ? 'read' : 'decide'] = window.scrollY;
+  document.body.classList.toggle('mobile-assess', decide);
+  $('#mobileRead').setAttribute('aria-pressed', String(!decide));
+  $('#mobileDecide').setAttribute('aria-pressed', String(decide));
+  if (switching) window.scrollTo({top: mobileScroll[decide ? 'decide' : 'read'] ?? Math.max(0, $('#paper').offsetTop - 74), behavior: 'instant'});
+}
+
+function submitNext() {
+  const form = $('#annotationForm');
+  if (!form || saving) return;
+  mobilePane(true);
+  form.requestSubmit(form.querySelector('[name=advance]'));
+}
+
+function renderNavigation() {
+  const visible = visibleRecords();
+  const index = visible.findIndex(r => r.id === selected);
+  $('#reviewPosition').textContent = `${index + 1} / ${visible.length}`;
+  $('#reviewStage').textContent = eligibilityMode() ? 'Full-text eligibility' : stage() === 'full_text' ? 'Detailed coding' : stageLabel(stage() || 'title_abstract');
+  $('#previousPaper').disabled = saving || index <= 0;
+  $('#nextPaper').disabled = saving || index < 0 || index >= visible.length - 1;
+  $('#mobilePrevious').disabled = $('#previousPaper').disabled;
+  $('#mobileNext').disabled = $('#nextPaper').disabled;
+  $('#mobileSave').disabled = saving || !selected;
+}
+
+// Save & next jumps to the next paper still awaiting a decision, wrapping around the queue.
+function unreviewed(record) { return matchesFilter(record, 'pending'); }
+function nextUnreviewed(after = null) {
+  const visible = visibleRecords();
+  const start = visible.findIndex(r => r.id === after) + 1;
+  return [...visible.slice(start), ...visible.slice(0, start)].find(r => r.id !== after && unreviewed(r))?.id;
+}
+
+function movePaper(offset) {
+  const visible = visibleRecords();
+  const next = visible[visible.findIndex(r => r.id === selected) + offset];
+  if (next) select(next.id);
+}
 
 const template = {
   version: '1.0.0',
@@ -61,10 +136,122 @@ function safe(fn) {
   };
 }
 
-function view(name) {
+function showView(name) {
+  section = name;
+  document.body.dataset.view = name;
   document.querySelectorAll('.view').forEach(el => el.classList.toggle('hidden', el.id !== name));
-  document.querySelectorAll('nav button').forEach(el => el.classList.toggle('active', el.dataset.view === name));
+  syncNav();
 }
+
+function syncNav() {
+  const full = stage() === 'full_text';
+  document.querySelectorAll('nav button').forEach(el => {
+    const step = el.dataset.reviewStep;
+    const onScreen = section === 'screen' && step && (!full || step === reviewStep);
+    el.classList.toggle('active', step ? onScreen : el.dataset.view === section);
+    if (el.classList.contains('active')) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  });
+}
+
+function view(name) {
+  if (name !== 'screen') {
+    if (!mayLeave()) return;
+    if (dirty) { dirty = false; renderPaper(); }
+    toggleFocus(false);
+  }
+  const entering = name === 'screen' && section !== 'screen';
+  showView(name);
+  pushNext = true;
+  if (entering && current) {
+    selected = null;
+    render();
+  }
+  syncURL();
+}
+
+// ---- URLs -------------------------------------------------------------------
+// /runs/RUN/SECTION, where the screening section is `screen` (or `eligibility` / `coding`
+// for full-text runs) and may end with /RECORD. Other views keep the current URL.
+
+const SECTIONS = ['overview', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
+
+function routePath() {
+  if (section !== 'screen') return `/runs/${current.id}/${section}`;
+  const step = stage() === 'full_text' ? reviewStep : 'screen';
+  return `/runs/${current.id}/${step}` + (selected ? `/${selected}` : '');
+}
+
+function syncURL(push = pushNext) {
+  pushNext = false;
+  if (!current || !SECTIONS.includes(section)) return;
+  const path = routePath();
+  if (path !== location.pathname) history[push ? 'pushState' : 'replaceState'](null, '', path);
+}
+
+function parseRoute(path) {
+  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  if (parts[0] === 'search') return {section: 'search'};
+  if (parts[0] !== 'runs' || !parts[1]) return {section: 'screen'};
+  const [, run, name = 'screen', record] = parts;
+  if (['eligibility', 'coding'].includes(name)) return {run, section: 'screen', step: name, record};
+  return {run, section: SECTIONS.includes(name) ? name : 'screen', record: name === 'screen' ? record : undefined};
+}
+
+function resetRunState() {
+  reviewStep = 'eligibility';
+  selected = null;
+  pendingFilter = null;
+  $('#filterPreview').textContent = '';
+  $('#applyFilter').classList.add('hidden');
+  $('#dedupeResult').textContent = '';
+  $('#applyDedupe').classList.add('hidden');
+}
+
+function setQueueFilters(query, status) {
+  $('#filter').value = lastQuery = query;
+  $('#statusFilter').value = lastStatus = status;
+}
+
+// Restores run, section, review step and paper from the address bar.
+async function applyRoute(initial = false) {
+  const route = parseRoute(location.pathname);
+  if (initial || (route.run && route.run !== current?.id)) {
+    if (!initial) resetRunState();
+    await refresh(route.run);
+    if (route.run && current?.id !== route.run) notice('This run was not found. Showing another run instead.', true);
+  }
+  dirty = false;
+  if (!current) {
+    showView('overview');
+    return;
+  }
+  if (route.step && route.step !== reviewStep) {
+    reviewStep = route.step;
+    setQueueFilters($('#filter').value, 'all');
+  }
+  if (route.section !== 'screen') toggleFocus(false);
+  showView(route.section);
+  if (route.section === 'screen') {
+    let id = route.record;
+    const record = records.find(r => r.id === id);
+    if (record && !visibleRecords().some(r => r.id === id)) setQueueFilters('', record.filtered_out && !record.duplicate_of ? 'filtered' : 'all');
+    if (id && !visibleRecords().some(r => r.id === id)) {
+      if (current?.id === route.run) notice('This paper is not in the current queue. Showing the next unreviewed paper.', true);
+      id = null;
+    }
+    selected = id || null;
+  }
+  render();
+}
+
+window.addEventListener('popstate', safe(async () => {
+  if (!mayLeave()) {
+    if (current) history.pushState(null, '', routePath());
+    return;
+  }
+  dirty = false;
+  await applyRoute();
+}));
 
 // ---- Record state -----------------------------------------------------------
 
@@ -78,7 +265,49 @@ function stageLabel(name) {
 
 // Latest judgment in the run's active stage (or overall when the run has none).
 function latest(record) {
+  if (eligibilityMode()) return eligibilityOf(record);
   return record.annotations.filter(a => !stage() || a.data.stage === stage()).at(-1);
+}
+
+function sourceLink(data) {
+  const doi = String(data.doi || '').trim().replace(/^(https?:\/\/(dx\.)?doi\.org\/|doi:)/i, '');
+  if (/^10\.\S+\/\S+$/.test(doi)) return 'https://doi.org/' + doi;
+  return /^https?:\/\//i.test(data.url || '') ? data.url : '';
+}
+
+// The review queue collapses on wide screens (remembered) and opens as a drawer on phones.
+const phoneLayout = () => matchMedia('(max-width:760px)').matches;
+function queueHidden() {
+  return phoneLayout() ? !document.body.classList.contains('queue-open') : document.body.classList.contains('sidebar-hidden');
+}
+
+// On phones the sections and tools fold into a menu under the application bar.
+function toggleMenu(open) {
+  document.body.classList.toggle('menu-open', open);
+  $('#menuToggle').setAttribute('aria-expanded', String(open));
+}
+
+function syncSidebarToggle() {
+  const hidden = queueHidden();
+  $('#sidebarToggle').setAttribute('aria-pressed', String(hidden));
+  $('#sidebarToggle').setAttribute('aria-label', hidden ? 'Show sidebar' : 'Hide sidebar');
+}
+
+function toggleSidebar(hidden) {
+  if (phoneLayout()) {
+    document.body.classList.toggle('queue-open', !hidden);
+  } else {
+    document.body.classList.toggle('sidebar-hidden', hidden);
+    try { localStorage.setItem('crivo-sidebar-hidden', hidden ? '1' : ''); } catch { /* private mode */ }
+  }
+  syncSidebarToggle();
+}
+
+// Sticky offsets follow the real heights of the application bar and review toolbar.
+function syncStickyOffsets() {
+  const height = el => getComputedStyle(el).position === 'sticky' ? el.offsetHeight : 0;
+  document.documentElement.style.setProperty('--bar-h', height($('.appbar')) + 'px');
+  document.documentElement.style.setProperty('--toolbar-h', height($('.review-toolbar')) + 'px');
 }
 
 function size(bytes) {
@@ -91,13 +320,14 @@ function options(values, chosen) {
 
 // Records in the screening queue: not linked as duplicates and not hidden by an active keyword filter.
 function activeRecords() {
-  return records.filter(r => !r.duplicate_of && !r.filtered_out);
+  return records.filter(r => !r.duplicate_of && !r.filtered_out &&
+    (stage() !== 'full_text' || reviewStep !== 'coding' || eligibilityOf(r)?.data.decision === 'retain'));
 }
 
 function matchesFilter(record, filter) {
   switch (filter) {
     case 'all': return true;
-    case 'pending': return !latest(record);
+    case 'pending': return !latest(record) || (eligibilityMode() && latest(record)?.data.decision === 'uncertain');
     case 'with_text': return record.documents.length > 0;
     case 'without_text': return record.documents.length === 0;
     default: return latest(record)?.data.decision === filter;
@@ -106,10 +336,10 @@ function matchesFilter(record, filter) {
 
 // ---- Rendering --------------------------------------------------------------
 
-async function refresh() {
+async function refresh(runId = current?.id) {
   runs = await api('runs');
   $('#runs').innerHTML = runs.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
-  current = runs.find(r => r.id === current?.id) || runs[0] || null;
+  current = runs.find(r => r.id === runId) || runs[0] || null;
   if (current) {
     $('#runs').value = current.id;
     [records, keywordFilters] = await Promise.all([api(`runs/${current.id}/records`), api(`runs/${current.id}/filters`)]);
@@ -121,13 +351,20 @@ async function refresh() {
 
 function render() {
   renderSearch();
+  renderFlow();
   if (!current) return;
   const method = current.snapshot.method_snapshot;
+  document.body.classList.toggle('full-review', stage() === 'full_text');
+  $('#reviewSteps').classList.toggle('hidden', stage() !== 'full_text');
+  $('#eligibilityStep').setAttribute('aria-pressed', String(reviewStep === 'eligibility'));
+  $('#codingStep').setAttribute('aria-pressed', String(reviewStep === 'coding'));
+  $('#codingCount').textContent = `(${records.filter(r => !r.duplicate_of && !r.filtered_out && eligibilityOf(r)?.data.decision === 'retain').length})`;
+  const decisions = eligibilityMode() ? Object.keys(eligibilityLabels) : method.decisions;
   const priorFilter = $('#statusFilter').value;
   $('#statusFilter').innerHTML =
     '<option value="all">All active records</option><option value="pending">Unreviewed</option>' +
     '<option value="with_text">Full text attached</option><option value="without_text">Full text missing</option>' +
-    method.decisions.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('') +
+    decisions.map(d => `<option value="${esc(d)}">${esc(eligibilityMode() ? eligibilityLabels[d] : d)}</option>`).join('') +
     (records.some(r => r.filtered_out) ? '<option value="filtered">Hidden by keyword filters</option>' : '');
   if ([...$('#statusFilter').options].some(o => o.value === priorFilter)) $('#statusFilter').value = priorFilter;
 
@@ -135,24 +372,32 @@ function render() {
   $('#question').setAttribute('data-no-translate', '');
   $('#runTitle').textContent = current.name;
   $('#question').textContent = current.snapshot.question;
+  $('#question').title = current.snapshot.question;
   $('#runVersion').textContent = 'PROTOCOL ' + current.snapshot.version;
   $('#methodBadge').textContent = method.name;
   $('#snapshot').textContent = JSON.stringify(current.snapshot, null, 2) + '\n\nSHA-256: ' + current.hash;
   $('#export').href = `/api/runs/${current.id}/export`;
 
   renderStats();
-  const active = activeRecords();
-  if (!selected || !active.some(r => r.id === selected)) selected = active[0]?.id;
+  const visible = visibleRecords();
+  if (!selected || !visible.some(r => r.id === selected)) selected = nextUnreviewed() || visible[0]?.id;
   renderList();
   renderPaper();
   renderDuplicates();
   renderFilters();
+  syncNav();
+  syncURL();
 }
 
 function renderStats() {
   const active = activeRecords();
   const reviewed = active.filter(r => latest(r)).length;
-  const tiles = stage() === 'full_text'
+  const tiles = eligibilityMode()
+    ? [[active.length, 'Papers for eligibility'],
+      [active.filter(r => eligibilityOf(r)?.data.decision === 'retain').length, 'Retained for coding'],
+      [active.filter(r => eligibilityOf(r)?.data.decision === 'exclude').length, 'Excluded after full text'],
+      [active.filter(r => !eligibilityOf(r) || eligibilityOf(r).data.decision === 'uncertain').length, 'Awaiting eligibility decision']]
+    : stage() === 'full_text'
     ? [
       [active.length, 'Records in this run'],
       [active.filter(r => r.annotations.some(a => a.data.stage === 'title_abstract')).length, 'Title/abstract screened'],
@@ -168,6 +413,210 @@ function renderStats() {
   $('#stats').innerHTML = tiles.map(([n, label]) => `<div class="stat"><strong>${n}</strong><span>${label}</span></div>`).join('');
 }
 
+// ---- Workflow ---------------------------------------------------------------
+// The run as a sequence of steps, each with a status: done, next (where work waits), open
+// (optional, available) or waiting (needs an earlier step). Counts come from the loaded records.
+
+const lastOf = (record, name) => record.annotations.filter(a => a.data.stage === name).at(-1)?.data;
+const percent = (part, whole) => whole ? Math.round(100 * part / whole) : 0;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function pipeline() {
+  if (!current) return [];
+  const full = stage() === 'full_text';
+  const unique = records.filter(r => !r.duplicate_of);
+  const active = unique.filter(r => !r.filtered_out);
+  const linked = records.length - unique.length;
+  const hidden = unique.length - active.length;
+  const imports = new Set(records.flatMap(r => r.sources.map(s => s.id))).size;
+  const filtersOn = keywordFilters.filter(f => f.active).length;
+  const has = records.length > 0;
+  const snapshot = current.snapshot;
+  const steps = [
+    {id: 'protocol', view: 'protocol', title: 'Protocol', status: 'done', number: 'v' + snapshot.version,
+      detail: `${Object.keys(snapshot.criteria || {}).length} criteria · ${plural(snapshot.queries?.length || 0, 'query', 'queries')} · frozen`,
+      about: 'Question, criteria and queries, frozen for this run.'},
+    {id: 'collect', view: has ? 'import' : (snapshot.queries?.some(q => q.source === 'openalex') ? 'search' : 'import'), title: 'Collect records',
+      status: has ? 'done' : 'next', number: records.length, unit: 'records',
+      detail: has ? plural(imports, 'import', 'imports') + ' with provenance' : 'Search OpenAlex or import a JSON file',
+      about: 'Search a source or import an export. Every source record is kept.'},
+    {id: 'dedupe', view: 'duplicates', title: 'Deduplicate', status: has ? 'open' : 'waiting', number: linked, unit: 'linked',
+      detail: has ? `${unique.length} unique records` : 'After records arrive',
+      about: 'Link exact duplicates. Originals and their decisions stay.'},
+    {id: 'filter', view: 'filters', title: 'Keyword filters', status: has ? 'open' : 'waiting', number: hidden, unit: 'hidden',
+      detail: filtersOn ? plural(filtersOn, 'active filter', 'active filters') : 'Optional · no filter active',
+      about: 'Optionally narrow the queue. Hidden records can return at any time.'},
+  ];
+  if (full) {
+    const decided = active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length;
+    const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
+    const coded = retained.filter(r => lastOf(r, 'full_text')).length;
+    steps.push(
+      {id: 'screen', view: 'screen', reviewStep: 'eligibility', title: 'Full-text eligibility', progress: [decided, active.length],
+        status: !active.length ? 'waiting' : decided < active.length ? 'next' : 'done', number: active.length - decided, unit: 'to decide',
+        detail: `${decided} of ${active.length} decided · ${retained.length} retained`,
+        about: 'Read each paper and decide whether it stays for coding.'},
+      {id: 'coding', view: 'screen', reviewStep: 'coding', title: 'Detailed coding', progress: [coded, retained.length],
+        status: !retained.length ? 'waiting' : coded < retained.length ? 'next' : 'done', number: retained.length - coded, unit: 'to code',
+        detail: retained.length ? `${coded} of ${retained.length} retained papers coded` : 'After papers are retained',
+        about: 'Extract the evidence from each retained paper.'});
+  } else {
+    const reviewed = active.filter(r => lastOf(r, stage() || 'title_abstract') || (!stage() && r.annotations.length)).length;
+    steps.push({id: 'screen', view: 'screen', reviewStep: 'eligibility', title: stage() === 'title_abstract' || !stage() ? 'Screen titles & abstracts' : 'Screen', progress: [reviewed, active.length],
+      status: !active.length ? 'waiting' : reviewed < active.length ? 'next' : 'done', number: active.length - reviewed, unit: 'to screen',
+      detail: `${reviewed} of ${active.length} screened`,
+      about: 'Decide on each record. Every revision keeps the earlier ones.'});
+  }
+  const decided = steps.find(s => s.id === 'screen').progress[0];
+  steps.push({id: 'report', title: 'Report & export', status: decided ? 'open' : 'waiting', number: decided, unit: 'decided',
+    detail: 'JSON export with records, decisions and provenance', about: 'Download the complete audit trail of this run.'});
+  steps.forEach((step, i) => { step.index = i + 1; });
+  return steps;
+}
+
+function openStep(step) {
+  if (step.id === 'report') { location.assign(`/api/runs/${current.id}/export`); return; }
+  if (step.reviewStep && stage() === 'full_text' && step.reviewStep !== reviewStep) {
+    if (section !== 'screen') { if (!mayLeave()) return; reviewStep = step.reviewStep; $('#statusFilter').value = 'all'; selected = null; view('screen'); }
+    else switchReviewStep(step.reviewStep);
+    syncNav();
+    return;
+  }
+  view(step.view);
+}
+
+const STATUS_LABELS = {done: 'Done', next: 'Up next', open: 'Available', waiting: 'Waiting'};
+
+function renderFlow() {
+  const steps = pipeline();
+  const full = stage() === 'full_text';
+  $('[data-flow=coding]').classList.toggle('hidden', !full);
+  $('#screenNavLabel').textContent = full ? 'Eligibility' : 'Screen';
+  for (const step of steps) {
+    const el = $(`nav [data-flow=${step.id}]`);
+    if (!el) continue;
+    el.dataset.status = step.status;
+    const count = el.querySelector('.step-count');
+    if (count) count.textContent = ['screen', 'coding'].includes(step.id) && step.progress[1] ? `${step.progress[0]}/${step.progress[1]}` : step.number || '';
+  }
+  document.querySelectorAll('nav [data-flow]').forEach(el => {
+    el.title = translateText(STATUS_LABELS[el.dataset.status] || '');
+  });
+  const next = steps.find(s => s.status === 'next');
+  if (!current) {
+    $('#nextStep').innerHTML = `<div><span class="eyebrow">GET STARTED</span><h2>Set up your first review</h2><p>A run freezes your question, criteria and queries. Then collect records and screen them, step by step.</p></div><button type="button" id="nextAction">＋ Create a run</button>`;
+    $('#nextAction').onclick = () => openRun();
+    $('#flow').innerHTML = ['Protocol', 'Collect records', 'Deduplicate', 'Keyword filters', 'Screen titles & abstracts', 'Report & export']
+      .map((title, i) => `<li class="flow-step" data-status="waiting"><span class="flow-num">${i + 1}</span><h3>${title}</h3></li>`).join('');
+    ['#funnel', '#decisionBreakdown', '#reviewerActivity'].forEach(id => { $(id).innerHTML = '<p class="muted">No run yet.</p>'; });
+    $('#decisionScope').textContent = '';
+    return;
+  }
+  $('#nextStep').innerHTML = next
+    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${esc(next.title)}</h2><p>${next.id === 'collect' ? 'This run has no records yet. Search OpenAlex or import a file to begin.' : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : 'Continue reviewing'} →</button>`
+    : `<div><span class="eyebrow">ALL STEPS COMPLETE</span><h2>Every record in this stage has a decision</h2><p>Export the run, or revise the protocol as a new run to start the next stage.</p></div><a class="button" href="/api/runs/${current.id}/export">Export this run ↗</a>`;
+  if (next) $('#nextAction').onclick = () => openStep(next);
+  applyWidths();
+  $('#flow').style.setProperty('--steps', steps.length);
+  $('#flow').innerHTML = steps.map(step => `
+    <li class="flow-step" data-status="${step.status}">
+      <span class="flow-num">${step.status === 'done' ? '✓' : step.index}</span>
+      <div class="flow-head"><h3>${esc(step.title)}</h3><span class="status-chip" data-status="${step.status}">${STATUS_LABELS[step.status]}</span></div>
+      <p class="flow-figure"><strong>${esc(step.number)}</strong> <span>${esc(step.unit || '')}</span></p>
+      ${step.progress ? progressBar(...step.progress) : ''}
+      <p class="flow-detail">${esc(step.detail)}</p>
+      <p class="flow-about muted">${esc(step.about)}</p>
+      <button type="button" class="outline" data-open-step="${step.id}">${step.id === 'report' ? 'Export ↗' : step.status === 'next' ? 'Continue' : 'Open'}</button>
+    </li>`).join('');
+  document.querySelectorAll('[data-open-step]').forEach(button => {
+    button.onclick = () => openStep(steps.find(s => s.id === button.dataset.openStep));
+  });
+  renderBanners(steps);
+  renderFunnel();
+  renderBreakdown();
+  renderReviewers();
+  applyWidths();
+}
+
+// The content security policy forbids inline style attributes, so bar widths go through the CSSOM.
+function applyWidths() {
+  document.querySelectorAll('[data-width]').forEach(el => { el.style.width = el.dataset.width + '%'; });
+}
+
+function progressBar(done, total) {
+  return `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${percent(done, total)}%"><span data-width="${percent(done, total)}"></span></div>`;
+}
+
+// Each workflow section opens with its place in the flow and links to its neighbours.
+function renderBanners(steps) {
+  document.querySelectorAll('[data-banner]').forEach(banner => {
+    const i = steps.findIndex(s => s.id === banner.dataset.banner);
+    const [step, before, after] = [steps[i], steps[i - 1], steps[i + 1]];
+    banner.innerHTML = `<span class="flow-num" data-status="${step.status}">${step.index}</span><div><span class="eyebrow">STEP ${step.index} OF ${steps.length}</span> <span class="status-chip" data-status="${step.status}">${STATUS_LABELS[step.status]}</span><p>${esc(step.about)}</p></div>
+      <div class="banner-links">${before ? `<button type="button" class="outline" data-goto-step="${before.id}"><span aria-hidden="true">←</span> <span>${esc(before.title)}</span></button>` : ''}${after ? `<button type="button" class="outline" data-goto-step="${after.id}"><span>${esc(after.title)}</span> <span aria-hidden="true">→</span></button>` : ''}</div>`;
+    banner.querySelectorAll('[data-goto-step]').forEach(button => {
+      button.onclick = () => openStep(steps.find(s => s.id === button.dataset.gotoStep));
+    });
+  });
+}
+
+function bars(rows, total) {
+  return rows.length ? `<div class="bars">${rows.map(([label, n, kind = '']) => `
+    <div class="bar-row"><span class="bar-label">${esc(label)}</span><span class="bar-track"><span class="bar ${esc(kind)}" data-width="${Math.max(percent(n, total), n ? 2 : 0)}"></span></span><strong>${n}</strong></div>`).join('')}</div>` : '<p class="muted">Nothing yet.</p>';
+}
+
+function renderFunnel() {
+  const unique = records.filter(r => !r.duplicate_of);
+  const active = unique.filter(r => !r.filtered_out);
+  const rows = [['Imported', records.length], ['After deduplication', unique.length], ['In the review queue', active.length, 'flowbar']];
+  if (stage() === 'full_text') {
+    const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
+    rows.push(['Eligibility decided', active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length, 'flowbar'],
+      ['Retained for coding', retained.length, 'retain'], ['Coded', retained.filter(r => lastOf(r, 'full_text')).length, 'retain']);
+  } else {
+    const screened = active.filter(r => lastOf(r, stage() || 'title_abstract'));
+    rows.push(['Screened', screened.length, 'flowbar'], ['Advancing', screened.filter(r => ['avancar', 'incerto'].includes(lastOf(r, stage() || 'title_abstract').decision)).length, 'retain']);
+  }
+  $('#funnel').innerHTML = records.length ? bars(rows, records.length) : '<p class="muted">Collect records to see how they flow through the review.</p>';
+}
+
+function renderBreakdown() {
+  const active = records.filter(r => !r.duplicate_of && !r.filtered_out);
+  const codes = current.snapshot.method_snapshot.exclusion_codes || {};
+  const tally = values => Object.entries(values.reduce((all, v) => { if (v) all[v] = (all[v] || 0) + 1; return all; }, {})).sort((a, b) => b[1] - a[1]);
+  let decisions; let reasons;
+  if (stage() === 'full_text') {
+    $('#decisionScope').textContent = 'Latest full-text eligibility decision per record.';
+    const latestEligibility = active.map(r => eligibilityOf(r)?.data).filter(Boolean);
+    decisions = tally(latestEligibility.map(d => d.decision)).map(([d, n]) => [eligibilityLabels[d] || d, n, d]);
+    reasons = tally(latestEligibility.filter(d => d.decision === 'exclude').map(d => d.exclusion_code));
+  } else {
+    $('#decisionScope').textContent = 'Latest decision per record in this stage.';
+    const latestDecisions = active.map(r => lastOf(r, stage() || 'title_abstract')).filter(Boolean);
+    decisions = tally(latestDecisions.map(d => d.decision)).map(([d, n]) => [d, n, d]);
+    reasons = tally(latestDecisions.filter(d => d.decision === 'excluir').map(d => d.exclusion_code));
+  }
+  const total = decisions.reduce((sum, [, n]) => sum + n, 0);
+  $('#decisionBreakdown').innerHTML = bars(decisions, total) +
+    (reasons.length ? `<h4>Exclusion reasons</h4>${bars(reasons.map(([code, n]) => [`${code} · ${codes[code] || ''}`, n, 'exclude']), total)}` : '');
+}
+
+function renderReviewers() {
+  const people = {};
+  for (const r of records) {
+    for (const item of [...r.annotations, ...(r.eligibility || [])]) {
+      const name = item.data.reviewer || 'Unknown';
+      const person = people[name] ||= {name, agent: false, count: 0, last: ''};
+      person.count += 1;
+      person.agent ||= item.data.actor_type === 'agent';
+      if (item.created > person.last) person.last = item.created;
+    }
+  }
+  const list = Object.values(people).sort((a, b) => b.count - a.count);
+  $('#reviewerActivity').innerHTML = list.length ? `<table class="table"><thead><tr><th>Reviewer</th><th>Decisions</th><th>Last decision</th></tr></thead><tbody>${list.map(p => `
+    <tr><td><span data-no-translate>${esc(p.name)}</span>${p.agent ? ' <span class="tag">Agent</span>' : ''}</td><td>${p.count}</td><td>${esc(p.last.slice(0, 10))}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No decisions yet.</p>';
+}
+
 function recordTags(record) {
   const tags = [];
   if (record.documents.length) tags.push('<span class="tag">Full text</span>');
@@ -178,18 +627,20 @@ function recordTags(record) {
   if (stage() && !decision && previous) {
     tags.push(`<span class="tag ${esc(previous.decision)}">${esc(stageLabel(previous.stage))} · ${esc(previous.decision)}</span>`);
   }
-  tags.push(`<span class="tag ${esc(decision || '')}">${esc(decision || (stage() ? 'Pending' : 'Unreviewed'))}</span>`);
+  tags.push(`<span class="tag ${esc(decision || '')}">${esc((eligibilityMode() ? eligibilityLabels[decision] : decision) || (stage() ? 'Pending' : 'Unreviewed'))}</span>`);
   return tags.join('');
 }
 
 function visibleRecords() {
   const query = $('#filter').value.toLowerCase();
   const filter = $('#statusFilter').value;
-  if (filter === 'filtered') return records.filter(r => !r.duplicate_of && r.filtered_out && r.data.title.toLowerCase().includes(query));
+  if (filter === 'filtered') return records.filter(r => !r.duplicate_of && r.filtered_out && r.data.title.toLowerCase().includes(query) &&
+    (stage() !== 'full_text' || reviewStep !== 'coding' || eligibilityOf(r)?.data.decision === 'retain'));
   return activeRecords().filter(r => r.data.title.toLowerCase().includes(query) && matchesFilter(r, filter));
 }
 
 function renderList() {
+  renderNavigation();
   const sources = r => r.sources.map(s => s.source).filter((s, i, all) => all.indexOf(s) === i).join(', ');
   $('#recordList').innerHTML = visibleRecords().map(r => `
     <button class="record ${r.id === selected ? 'selected' : ''}" data-record="${r.id}">
@@ -203,10 +654,17 @@ function renderList() {
 }
 
 function select(id) {
+  if (saving) return;
+  if (id !== selected && !mayLeave()) return;
+  if (id === selected && dirty) return;
+  dirty = false;
   selected = id;
+  if (phoneLayout()) toggleSidebar(true);
   renderList();
   renderPaper();
   document.querySelector(`[data-record="${id}"]`)?.scrollIntoView({block: 'nearest'});
+  if (document.body.classList.contains('review-focus') || phoneLayout()) $('#paper').scrollIntoView({block: 'start'});
+  syncURL(true);
 }
 
 function fullTextSection(record) {
@@ -221,7 +679,72 @@ function fullTextSection(record) {
     .filter(a => stage() && a.data.stage !== stage())
     .map(a => `${stageLabel(a.data.stage)} → ${a.data.decision}`)
     .filter((v, i, all) => all.lastIndexOf(v) === i);
-  return `<h3>Full text</h3>${documents}${earlier.length ? `<p class="muted">Earlier stages: ${esc(earlier.join(' · '))}</p>` : ''}`;
+  const pdfs = record.documents.filter(doc => doc.media_type === 'application/pdf');
+  const reader = pdfs.length && stage() === 'full_text'
+    ? `<section id="documentReader" aria-label="Full paper reader">
+        <label class="reader-document-label ${pdfs.length === 1 ? 'single-document' : ''}">Reading document<select id="readerDocument">${pdfs.map(doc => `<option value="${doc.id}" data-no-translate>${esc(doc.filename)}</option>`).join('')}</select></label>
+        <div id="readerBody">${readerMarkup(pdfs[0])}</div>
+      </section>` : '';
+  return `<h3>Full text</h3>${record.documents.length ? `<details class="document-links"><summary>Attached files (${record.documents.length})</summary>${documents}</details>` : documents}${reader}${earlier.length ? `<p class="muted">Earlier stages: ${esc(earlier.join(' · '))}</p>` : ''}`;
+}
+
+function readerMarkup(pdf) {
+  return `<div class="reader-controls">
+    <div class="reader-tabs"><button type="button" id="textView" class="outline" aria-pressed="true">Readable text</button><button type="button" id="pdfView" class="outline" aria-pressed="false">Original PDF</button></div>
+    <div class="text-sizing"><button type="button" id="smallerText" class="outline" aria-label="Smaller text">A−</button><button type="button" id="largerText" class="outline" aria-label="Larger text">A+</button></div>
+  </div>
+  <div id="readableText" class="readable-text" data-size="${readerFontSize}" aria-live="polite"><p class="muted">Preparing readable text…</p></div>
+  <div id="originalPDF" class="pdf-reader hidden"><p><a href="/api/runs/${current.id}/documents/${pdf.id}" target="_blank" rel="noopener">Open PDF in a new tab</a></p><iframe title="Full-text PDF" data-src="/api/runs/${current.id}/documents/${pdf.id}"></iframe><p class="muted">If the reader is unavailable, open the file using the link above.</p></div>`;
+}
+
+function bindReader(record) {
+  const selector = $('#readerDocument');
+  if (!selector) return;
+  selector.onchange = () => {
+    const pdf = record.documents.find(doc => doc.id === selector.value);
+    $('#readerBody').innerHTML = readerMarkup(pdf);
+    bindReader(record);
+  };
+  const pdf = record.documents.find(doc => doc.id === selector.value);
+  const target = $('#readableText');
+  const original = $('#originalPDF');
+  const textButton = $('#textView');
+  const pdfButton = $('#pdfView');
+  const show = text => {
+    target.classList.toggle('hidden', !text);
+    original.classList.toggle('hidden', text);
+    textButton.setAttribute('aria-pressed', String(text));
+    pdfButton.setAttribute('aria-pressed', String(!text));
+    $('.text-sizing').classList.toggle('hidden', !text);
+    if (!text) { const frame = original.querySelector('iframe'); if (!frame.src) frame.src = frame.dataset.src; }
+  };
+  textButton.onclick = () => { readerView = 'text'; show(true); };
+  pdfButton.onclick = () => { readerView = 'pdf'; show(false); };
+  // Desktops open the original PDF, phones the reflowed text, until the reviewer picks a view.
+  show((readerView || (phoneLayout() ? 'text' : 'pdf')) === 'text');
+  const resize = delta => {
+    readerFontSize = Math.max(16, Math.min(26, readerFontSize + delta));
+    target.dataset.size = readerFontSize;
+  };
+  $('#smallerText').onclick = () => resize(-2);
+  $('#largerText').onclick = () => resize(2);
+  const key = current.id + '/' + pdf.id;
+  if (!readerCache.has(key)) {
+    const request = api(`runs/${current.id}/documents/${pdf.id}/text`).catch(error => { readerCache.delete(key); throw error; });
+    readerCache.set(key, request);
+    if (readerCache.size > 8) readerCache.delete(readerCache.keys().next().value);
+  }
+  readerCache.get(key).then(result => {
+    if (!target.isConnected) return;
+    if (result.status === 'no_text') {
+      target.innerHTML = '<p>No readable text was found. This may be a scanned PDF; use the original PDF.</p>';
+      return;
+    }
+    target.innerHTML = `<p class="reader-note">Extracted text can change reading order. Check quotations, figures and tables in the original PDF.</p>` +
+      result.pages.map(page => `<section class="text-page"><h4><span>Page</span> ${Number(page.number)}</h4><div data-no-translate>${page.text.split(/\n\s*\n/).map(block => `<p>${esc(block.replace(/\n/g, ' '))}</p>`).join('')}</div></section>`).join('');
+  }).catch(error => {
+    if (target.isConnected) target.innerHTML = `<p>${esc(error.message)}</p><p>Use the Original PDF tab or the file link above.</p>`;
+  });
 }
 
 function filterOutcome(result) {
@@ -233,6 +756,35 @@ function filterOutcome(result) {
 function filterSection(record) {
   if (!record.filters.length) return '';
   return `<p class="muted filter-results">Keyword filters: ${record.filters.map(f => `<span>${esc(f.name)}: ${esc(filterOutcome(f))}</span>`).join(' · ')}</p>`;
+}
+
+function eligibilityForm(record, method, data) {
+  const codes = Object.entries(method.exclusion_codes);
+  return `<form id="annotationForm" class="eligibility-form">
+    <div class="section-title"><h3>Does this paper belong in the review?</h3><span class="tag">${eligibilityOf(record) ? 'Revision' : 'New decision'}</span></div>
+    <p class="muted">Read the full paper, then decide whether to retain it for detailed coding. Exclusion keeps the paper and its history.</p>
+    <details><summary>Review criteria</summary><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
+    <input type="hidden" name="decision" value="${esc(data.decision || '')}">
+    <div class="eligibility-choices">${Object.entries(eligibilityLabels).map(([value, label], i) => `<button type="button" class="outline" data-eligibility="${value}" aria-pressed="${data.decision === value}"><kbd>${['R', 'E', 'U'][i]}</kbd> <span>${label}</span></button>`).join('')}</div>
+    <div id="exclusionFields" class="${data.decision === 'exclude' ? '' : 'hidden'}">
+      <label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${codes.map(([code,label], i) => `<option value="${esc(code)}" ${code === data.exclusion_code ? 'selected' : ''}>${i + 1} · ${esc(code)} · ${esc(label)}</option>`).join('')}</select></label>
+      <label>Supporting quote<textarea name="quote" rows="2">${esc(data.quote || '')}</textarea></label>
+      <label>Page / section<input name="location" value="${esc(data.location || '')}"></label>
+      <p class="muted">Give a reason and a supporting quote or page / section reference. Missing information is not an exclusion reason.</p>
+    </div>
+    <label>Reason / notes<textarea name="rationale" rows="3" placeholder="Explain an exclusion or leave a note for coding…">${esc(data.rationale || '')}</textarea></label>
+    <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label></details>
+    <details class="shortcut-help"><summary>Keyboard shortcuts</summary><p><kbd>R</kbd> Retain · <kbd>E</kbd> Exclude · <kbd>U</kbd> Unsure<br><kbd>1–9</kbd> Exclusion reason · <kbd>J</kbd>/<kbd>K</kbd> Next / previous<br><kbd>Ctrl+Enter</kbd> Save & next · <kbd>F</kbd> Focus mode</p><p class="muted">Letter shortcuts work outside text fields. Click outside the PDF to use review shortcuts.</p></details>
+    <div class="save"><span id="draftStatus" class="muted" role="status">Choose a decision, then save</span><div class="review-actions"><button>Save decision</button><button name="advance" value="next">Save & next</button></div></div>
+  </form>`;
+}
+
+function chooseEligibility(decision) {
+  const form = $('#annotationForm');
+  if (!eligibilityMode() || !form || saving) return;
+  mobilePane(true, true);
+  form.elements.decision.value = decision;
+  form.dispatchEvent(new Event('input', {bubbles: true}));
 }
 
 function assessmentForm(record, method, data) {
@@ -255,47 +807,90 @@ function assessmentForm(record, method, data) {
       <label>Evidence quote<textarea name="quote" rows="2" placeholder="Required for exclusion; preserve the original wording">${esc(data.quote || '')}</textarea></label>
       <label>Page / section<input name="location" value="${esc(data.location || '')}"></label>
       <label>Notes<textarea name="notes" rows="2">${esc(data.notes || '')}</textarea></label>
-      <div class="save"><span class="muted">Saved locally, with history</span><button>Save assessment</button></div>
+      <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button>Save assessment</button><button name="advance" value="next" class="outline">Save & next</button></div></div>
     </form>`;
 }
 
 function renderPaper() {
+  mobileScroll = {};
+  mobilePane(false);
   const record = records.find(r => r.id === selected);
   if (!record) {
-    $('#paper').innerHTML = '<div class="empty">Import records to start screening.</div>';
+    $('#paper').innerHTML = stage() === 'full_text' && reviewStep === 'coding' ? '<div class="empty">No retained papers match this queue. Complete full-text eligibility first.</div>' : '<div class="empty">No matching records.</div>';
     return;
   }
   const method = current.snapshot.method_snapshot;
-  const previous = record.annotations.at(-1);
+  const isEligibility = eligibilityMode();
+  const previous = isEligibility ? eligibilityOf(record) : record.annotations.at(-1);
   const data = latest(record)?.data || {};
+  const link = sourceLink(record.data);
   $('#paper').innerHTML = `
+    <div class="paper-layout"><section class="reading-pane" aria-label="Paper content">
     <div class="eyebrow">RECORD / ${record.id.slice(0, 8)} · ${esc(record.data.year || 'UNDATED')}</div>
-    <h2>${esc(record.data.title)}</h2>
-    <div class="metadata">${esc(record.data.authors || 'Authors not supplied')}<br>${esc(record.data.doi || 'No DOI supplied')}</div>
-    <h3>Abstract</h3>
-    <div class="abstract">${esc(record.data.abstract || 'Abstract unavailable. Missing information should be marked uncertain.')}</div>
+    <h2 class="paper-title"><span data-no-translate>${esc(record.data.title)}</span>${link ? ` <a class="source-link" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Open the paper source">↗</a>` : ''}</h2>
+    <details class="paper-details" ${stage() === 'full_text' ? '' : 'open'}><summary>Paper details</summary><div class="metadata">${esc(record.data.authors || 'Authors not supplied')}<br>${record.data.doi && link ? `<a href="${esc(link)}" target="_blank" rel="noopener" data-no-translate>${esc(record.data.doi)}</a>` : esc(record.data.doi || 'No DOI supplied')}</div></details>
+    <details class="abstract-section" ${stage() === 'full_text' && record.documents.some(d => d.media_type === 'application/pdf') ? '' : 'open'}><summary>Abstract</summary>
+    <div class="abstract">${esc(record.data.abstract || 'Abstract unavailable. Missing information should be marked uncertain.')}</div></details>
     ${fullTextSection(record)}
     ${filterSection(record)}
-    ${assessmentForm(record, method, data)}
+    </section><section class="assessment-pane" aria-label="Assessment"><p class="mobile-paper-title" data-no-translate>${esc(record.data.title)}</p>
+    ${isEligibility ? eligibilityForm(record, method, data) : assessmentForm(record, method, data)}
+    <details><summary>Eligibility history (${record.eligibility?.length || 0})</summary>${(record.eligibility || []).slice().reverse().map(a => `<p><strong>${esc(eligibilityLabels[a.data.decision])}</strong> · ${esc(a.data.reviewer)} · ${esc(a.created)}</p><pre>${esc(JSON.stringify(a.data, null, 2))}</pre>`).join('') || '<p>No decisions yet.</p>'}</details>
     <details><summary>Decision history (${record.annotations.length})</summary>${record.annotations.slice().reverse().map(a => `
       <p><strong>${esc(a.data.decision)}</strong> · ${esc(a.data.reviewer)} (${esc(a.data.actor_type)}) · ${esc(a.created)}</p>
       <pre>${esc(JSON.stringify(a.data, null, 2))}</pre>`).join('') || '<p>No decisions yet.</p>'}</details>
-    <details><summary>Source provenance (${record.sources.length})</summary><pre>${esc(JSON.stringify(record.sources, null, 2))}</pre></details>`;
+    <details><summary>Source provenance (${record.sources.length})</summary><pre>${esc(JSON.stringify(record.sources, null, 2))}</pre></details></section></div>`;
 
+  bindReader(record);
+  $('#annotationForm').oninput = () => {
+    dirty = true;
+    $('#draftStatus').textContent = 'Unsaved assessment';
+    if (isEligibility) {
+      const decision = $('#annotationForm').elements.decision.value;
+      $('#exclusionFields').classList.toggle('hidden', decision !== 'exclude');
+      document.querySelectorAll('[data-eligibility]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.eligibility === decision)));
+    }
+  };
+  document.querySelectorAll('[data-eligibility]').forEach(b => { b.onclick = () => chooseEligibility(b.dataset.eligibility); });
   $('#annotationForm').onsubmit = safe(async event => {
     event.preventDefault();
+    if (saving) return;
+    const advance = event.submitter?.name === 'advance';
+    const queue = visibleRecords();
+    const next = nextUnreviewed(selected) || queue[queue.findIndex(r => r.id === selected) + 1]?.id;
     const annotation = Object.fromEntries(new FormData(event.target));
-    annotation.checks = {};
-    for (const field of method.fields) {
+    if (isEligibility) {
+      if (!annotation.decision) throw Error(translateText('Choose a decision before saving.'));
+      if (annotation.decision === 'exclude' && !annotation.rationale.trim()) throw Error(translateText('Explain why this paper should be excluded.'));
+      if (!annotation.rationale.trim()) annotation.rationale = translateText(annotation.decision === 'retain' ? 'Retained for detailed coding after full-text review.' : 'Full-text eligibility remains uncertain; revisit this paper.');
+      if (annotation.decision !== 'exclude') { annotation.exclusion_code = ''; annotation.quote = ''; annotation.location = ''; }
+    } else {
+      annotation.checks = {};
+      annotation.expected_eligibility = eligibilityOf(record)?.id || null;
+    }
+    for (const field of isEligibility ? [] : method.fields) {
       annotation.checks[field] = annotation['check_' + field];
       delete annotation['check_' + field];
     }
     // The server rejects the save if someone else decided in the meantime.
     annotation.expected_previous = previous?.id || null;
     annotation.actor_type = 'human';
-    await api(`runs/${current.id}/annotate`, {record_id: record.id, annotation});
-    await refresh();
-    notice('Assessment saved. Previous decisions remain in the history.');
+    saving = true;
+    const controls = [...event.target.elements].map(el => [el, el.disabled]);
+    controls.forEach(([el]) => { el.disabled = true; });
+    renderNavigation();
+    try {
+      await api(`runs/${current.id}/${isEligibility ? 'eligibility' : 'annotate'}`, isEligibility ? {record_id: record.id, review: annotation} : {record_id: record.id, annotation});
+      dirty = false;
+      if (advance && next) { selected = next; pushNext = true; }
+      await refresh();
+      if (advance && (document.body.classList.contains('review-focus') || phoneLayout())) $('#paper').scrollIntoView({block: 'start'});
+      notice('Assessment saved. Previous decisions remain in the history.');
+    } finally {
+      saving = false;
+      controls.forEach(([el, disabled]) => { el.disabled = disabled; });
+      renderNavigation();
+    }
   });
 }
 
@@ -359,6 +954,8 @@ function showSearchParameters() {
 // ---- Runs, import, deduplication and search ---------------------------------
 
 function openRun(config = template) {
+  if (!mayLeave()) return;
+  if (dirty) { dirty = false; renderPaper(); }
   $('#config').value = JSON.stringify(config, null, 2);
   $('#methodSelect').value = config.method || 'scoping';
   $('#runDialog').showModal();
@@ -385,27 +982,77 @@ $('#runForm').onsubmit = safe(async event => {
   current = await api('runs', {name: new FormData(event.target).get('name'), config});
   selected = null;
   $('#runDialog').close();
+  section = 'import';
+  pushNext = true;
   await refresh();
   view('import');
   notice('Run created with a frozen parameter snapshot.');
 });
 
 $('#runs').onchange = safe(async event => {
+  if (!mayLeave()) { event.target.value = current.id; return; }
+  dirty = false;
   current = runs.find(r => r.id === event.target.value);
-  selected = null;
-  pendingFilter = null;
-  $('#filterPreview').textContent = '';
-  $('#applyFilter').classList.add('hidden');
-  $('#dedupeResult').textContent = '';
-  $('#applyDedupe').classList.add('hidden');
+  resetRunState();
+  pushNext = true;
   await refresh();
 });
 
 document.querySelectorAll('nav button').forEach(button => {
-  button.onclick = () => view(button.dataset.view);
+  button.onclick = () => {
+    if (!current) { view(button.dataset.view || 'screen'); return; }
+    const step = button.dataset.reviewStep;
+    if (step) openStep(pipeline().find(s => s.reviewStep === step) || {view: 'screen'});
+    else view(button.dataset.view);
+  };
 });
-$('#filter').oninput = renderList;
-$('#statusFilter').onchange = renderList;
+let lastQuery = '';
+let lastStatus = 'all';
+function filterQueue() {
+  if (!visibleRecords().some(r => r.id === selected)) {
+    if (!mayLeave()) {
+      $('#filter').value = lastQuery;
+      $('#statusFilter').value = lastStatus;
+      return;
+    }
+    dirty = false;
+    selected = visibleRecords()[0]?.id;
+    renderPaper();
+  }
+  lastQuery = $('#filter').value;
+  lastStatus = $('#statusFilter').value;
+  renderList();
+  syncURL();
+}
+$('#filter').oninput = filterQueue;
+$('#statusFilter').onchange = filterQueue;
+$('#eligibilityStep').onclick = () => switchReviewStep('eligibility');
+$('#codingStep').onclick = () => switchReviewStep('coding');
+$('#sidebarToggle').onclick = () => toggleSidebar(!queueHidden());
+$('#queueClose').onclick = () => toggleSidebar(true);
+try { document.body.classList.toggle('sidebar-hidden', !!localStorage.getItem('crivo-sidebar-hidden')); } catch { /* private mode */ }
+syncSidebarToggle();
+matchMedia('(max-width:760px)').addEventListener('change', syncSidebarToggle);
+document.addEventListener('click', event => {
+  if (document.body.classList.contains('queue-open') && !event.target.closest('.queue, #sidebarToggle, #mobileQueue')) toggleSidebar(true);
+  if (document.body.classList.contains('menu-open') && (!event.target.closest('.appbar') || event.target.closest('nav button, .appbar-tools button, #export'))) toggleMenu(false);
+});
+$('#menuToggle').onclick = () => toggleMenu(!document.body.classList.contains('menu-open'));
+$('#mobileQueue').onclick = () => toggleSidebar(false);
+new ResizeObserver(syncStickyOffsets).observe($('.appbar'));
+new ResizeObserver(syncStickyOffsets).observe($('.review-toolbar'));
+window.addEventListener('resize', syncStickyOffsets);
+$('#focusToggle').onclick = () => toggleFocus(!document.body.classList.contains('review-focus'));
+$('#mobileRead').onclick = () => mobilePane(false, true);
+$('#mobileDecide').onclick = () => mobilePane(true, true);
+$('#mobilePrevious').onclick = () => movePaper(-1);
+$('#mobileNext').onclick = () => movePaper(1);
+$('#mobileSave').onclick = submitNext;
+$('#previousPaper').onclick = () => movePaper(-1);
+$('#nextPaper').onclick = () => movePaper(1);
+window.addEventListener('beforeunload', event => {
+  if (dirty || saving) { event.preventDefault(); event.returnValue = ''; }
+});
 
 $('#importForm').onsubmit = safe(async event => {
   event.preventDefault();
@@ -483,7 +1130,30 @@ $('#searchForm').onsubmit = safe(async event => {
 
 // j / k move through the visible queue while screening, unless the user is typing.
 document.addEventListener('keydown', event => {
-  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea, select, dialog')) return;
+  if ($('#screen').classList.contains('hidden') || saving) return;
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.target.closest('dialog')) {
+    event.preventDefault();
+    submitNext();
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input, textarea, select, dialog, [contenteditable]')) return;
+  const key = event.key.toLowerCase();
+  if (key === 'f') { event.preventDefault(); toggleFocus(!document.body.classList.contains('review-focus')); return; }
+  if (eligibilityMode()) {
+    const decision = {r: 'retain', e: 'exclude', u: 'uncertain'}[key];
+    if (decision) { event.preventDefault(); chooseEligibility(decision); return; }
+    const form = $('#annotationForm');
+    if (/^[1-9]$/.test(key) && form?.elements.decision.value === 'exclude') {
+      const code = Object.keys(current.snapshot.method_snapshot.exclusion_codes)[Number(key) - 1];
+      if (code) { event.preventDefault(); form.elements.exclusion_code.value = code; form.dispatchEvent(new Event('input', {bubbles: true})); }
+      return;
+    }
+  }
+  if (event.key === 'Escape') {
+    if (document.body.classList.contains('queue-open')) toggleSidebar(true);
+    else if (document.body.classList.contains('menu-open')) toggleMenu(false);
+    else toggleFocus(false);
+  }
   if (!['j', 'k'].includes(event.key) || $('#screen').classList.contains('hidden')) return;
   const ids = visibleRecords().map(r => r.id);
   const next = ids[ids.indexOf(selected) + (event.key === 'j' ? 1 : -1)];
@@ -495,8 +1165,11 @@ document.addEventListener('keydown', event => {
     fetch('/health').then(r => r.json()).then(h => { $('#version').textContent = 'v' + h.version; }).catch(() => {});
     methods = await api('methods');
     $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
-    await refresh();
+    await applyRoute(true);
   } catch (error) {
     notice(error.message, true);
   }
+  // Downstream apps wait for this before changing the initial view.
+  window.crivoReady = true;
+  document.dispatchEvent(new Event('crivo:ready'));
 })();

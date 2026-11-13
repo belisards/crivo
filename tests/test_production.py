@@ -115,6 +115,53 @@ class HTTPStatus(unittest.TestCase):
         self.assertEqual(self.status(f'/api/runs/{run}/annotate', {'record_id': record, 'annotation': note})[0], 201)
         self.assertEqual(self.status(f'/api/runs/{run}/annotate', {'record_id': record, 'annotation': note})[0], 409)
 
+    def raw(self, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = Request(self.base + path, data=data, headers={'Content-Type': 'application/json'})
+        try:
+            with urlopen(request) as response:
+                return response.status, response.headers['Content-Type'], response.read()
+        except HTTPError as exc:
+            with exc:
+                return exc.code, exc.headers['Content-Type'], exc.read()
+
+    def test_interface_paths_serve_the_app(self):
+        for path in (
+            '/',
+            '/app',
+            '/search',
+            '/runs/abc123',
+            '/runs/abc123/',
+            '/runs/abc123/screen',
+            '/runs/abc123/screen/0f9e',
+            '/runs/abc123/eligibility/0f9e',
+            '/runs/abc123/coding',
+            '/runs/abc123/overview',
+            '/runs/abc123/protocol',
+            '/runs/abc123/duplicates',
+            '/runs/abc123/filters',
+            '/runs/abc123/import',
+            '/runs/abc123/search?x=1',
+        ):
+            status, kind, body = self.raw(path)
+            self.assertEqual((status, kind), (200, 'text/html; charset=utf-8'), path)
+            self.assertIn(b'<script src="/app.js">', body)
+        for path in (
+            '/runs',
+            '/runs/abc123/unknown',
+            '/runs/abc123/protocol/extra',
+            '/runs/abc123/screen/a/b',
+            '/runs/../etc/screen',
+            '/api/runs/abc123/screen',
+            '/searches',
+            '/app.jsx',
+        ):
+            self.assertEqual(self.raw(path)[:2], (404, 'application/json'), path)
+        self.assertEqual(self.raw('/runs/abc123/screen', {})[0], 404)
+        self.assertEqual(self.raw('/api/runs')[:2], (200, 'application/json'))
+        self.assertEqual(self.raw('/health')[:2], (200, 'application/json'))
+        self.assertTrue(self.raw('/app.js')[1].startswith('text/javascript'))
+
 
 class CommandLine(unittest.TestCase):
     def setUp(self):

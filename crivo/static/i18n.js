@@ -1,7 +1,89 @@
 // Interface translations. Research content (titles, abstracts, notes) is never translated.
-// Downstream apps may define EXTRA_PT before this script to add or override Portuguese strings.
+// Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Open the paper source': 'Abrir a fonte do artigo',
+  'Hide sidebar': 'Ocultar barra lateral',
+  'Show sidebar': 'Mostrar barra lateral',
+  'Review queue': 'Fila de revisão',
+  'Active run': 'Rodada ativa',
+  'Run progress': 'Progresso da rodada',
+  'to move': 'para navegar',
+  'Paper details': 'Detalhes do artigo',
+  'Open PDF in a new tab': 'Abrir PDF em outra aba',
+  'Mobile review controls': 'Controles da revisão no celular',
+  'Previous paper': 'Artigo anterior',
+  'Next paper': 'Próximo artigo',
+  'Read': 'Ler',
+  'Decide': 'Decidir',
+  'Full paper reader': 'Leitor do artigo completo',
+  'Reading document': 'Documento em leitura',
+  'Readable text': 'Texto para leitura',
+  'Original PDF': 'PDF original',
+  'Smaller text': 'Diminuir texto',
+  'Larger text': 'Aumentar texto',
+  'Preparing readable text…': 'Preparando texto para leitura…',
+  'Page': 'Página',
+  'No readable text was found. This may be a scanned PDF; use the original PDF.': 'Nenhum texto legível foi encontrado. O PDF pode ser digitalizado; use o PDF original.',
+  'Extracted text can change reading order. Check quotations, figures and tables in the original PDF.': 'A extração pode alterar a ordem de leitura. Confira citações, figuras e tabelas no PDF original.',
+  'Use the Original PDF tab or the file link above.': 'Use a aba PDF original ou o link do arquivo acima.',
+  'Text extraction is unavailable. Open the original PDF instead.': 'A extração de texto está indisponível. Abra o PDF original.',
+  'This PDF could not be converted to text. Open the original PDF instead.': 'Não foi possível extrair o texto deste PDF. Abra o PDF original.',
+  'Text extraction took too long. Open the original PDF instead.': 'A extração demorou demais. Abra o PDF original.',
+  'This document is too large for the text reader. Open the original PDF instead.': 'Este documento é grande demais para o leitor de texto. Abra o PDF original.',
+  'Exclusion requires an active exclusion code': 'A exclusão exige um motivo válido desta rodada',
+  'Exclusion requires a supporting quote or page / section reference': 'A exclusão exige um trecho de apoio ou referência de página / seção',
+  'Eligibility changed: reload history before saving': 'A elegibilidade mudou: recarregue e confira o histórico antes de salvar',
+  'Eligibility changed: reload history before coding': 'A elegibilidade mudou: recarregue e confira o histórico antes de codificar',
+  'Retain this paper in full-text eligibility before detailed coding': 'Retenha este artigo na etapa de elegibilidade antes da codificação detalhada',
+  'Full-text workflow': 'Etapas de texto completo',
+  '1. Full-text eligibility': '1. Elegibilidade do texto completo',
+  '2. Detailed coding': '2. Codificação detalhada',
+  'Full-text eligibility': 'Elegibilidade do texto completo',
+  'Detailed coding': 'Codificação detalhada',
+  'Retain for coding': 'Reter para codificação',
+  'Exclude': 'Excluir',
+  'Unsure / revisit': 'Incerto / revisar depois',
+  'Papers for eligibility': 'Artigos para verificar elegibilidade',
+  'Retained for coding': 'Retidos para codificação',
+  'Excluded after full text': 'Excluídos após leitura completa',
+  'Awaiting eligibility decision': 'Aguardando decisão de elegibilidade',
+  'Does this paper belong in the review?': 'Este artigo deve entrar na revisão?',
+  'Read the full paper, then decide whether to retain it for detailed coding. Exclusion keeps the paper and its history.': 'Leia o artigo completo e decida se deve seguir para codificação detalhada. A exclusão preserva o artigo e seu histórico.',
+  'Review criteria': 'Critérios da revisão',
+  'Supporting quote': 'Trecho de apoio',
+  'Give a reason and a supporting quote or page / section reference. Missing information is not an exclusion reason.': 'Informe o motivo e um trecho de apoio ou referência de página / seção. Informação ausente não é motivo de exclusão.',
+  'Reason / notes': 'Justificativa / notas',
+  'Explain an exclusion or leave a note for coding…': 'Explique a exclusão ou deixe uma nota para codificação…',
+  'Keyboard shortcuts': 'Atalhos de teclado',
+  'Retain ·': 'Reter ·',
+  'Exclude ·': 'Excluir ·',
+  'Unsure': 'Incerto',
+  'Exclusion reason ·': 'Motivo de exclusão ·',
+  'Next / previous': 'Próximo / anterior',
+  'Save & next ·': 'Salvar e avançar ·',
+  'Letter shortcuts work outside text fields. Click outside the PDF to use review shortcuts.': 'Atalhos de letras funcionam fora dos campos de texto. Clique fora do PDF para usar os atalhos da revisão.',
+  'Choose a decision, then save': 'Escolha uma decisão e salve',
+  'Save decision': 'Salvar decisão',
+  'Choose a decision before saving.': 'Escolha uma decisão antes de salvar.',
+  'Explain why this paper should be excluded.': 'Explique por que este artigo deve ser excluído.',
+  'Retained for detailed coding after full-text review.': 'Retido para codificação detalhada após leitura completa.',
+  'Full-text eligibility remains uncertain; revisit this paper.': 'A elegibilidade permanece incerta; revisar este artigo depois.',
+  'No retained papers match this queue. Complete full-text eligibility first.': 'Nenhum artigo retido corresponde a esta fila. Conclua a elegibilidade do texto completo primeiro.',
+  'Focus mode': 'Modo foco',
+  'Exit focus mode': 'Sair do modo foco',
+  'One paper at a time. Every decision preserved.': 'Um artigo por vez. Cada decisão preservada.',
+  'Review navigation': 'Navegação da revisão',
+  'Previous': 'Anterior',
+  'Next': 'Próximo',
+  'Save & next': 'Salvar e avançar',
+  'Paper content': 'Conteúdo do artigo',
+  'Assessment': 'Avaliação',
+  'Read attached PDF': 'Ler PDF anexado',
+  'Full-text PDF': 'PDF do texto completo',
+  'If the reader is unavailable, open the file using the link above.': 'Se o leitor não estiver disponível, abra o arquivo pelo link acima.',
+  'Unsaved assessment': 'Avaliação não salva',
+  'Discard this unsaved assessment?': 'Descartar esta avaliação não salva?',
   'Keyword filters': 'Filtros por palavra-chave',
   '⧩ Keyword filters': '⧩ Filtros por palavra-chave',
   'Narrow the queue to records that mention, or do not mention, chosen terms. Filters hide records without deleting them, can be switched off at any time and are kept in the audit log. A record with missing text that mentions no term stays in the queue as unverifiable.': 'Restrinja a fila a registros que mencionam, ou não, os termos escolhidos. Os filtros ocultam registros sem apagá-los, podem ser desligados a qualquer momento e ficam no registro de auditoria. Um registro com texto ausente que não menciona nenhum termo continua na fila como não verificável.',
@@ -133,6 +215,8 @@ const PT = {
   'Save assessment': 'Salvar avaliação',
   'No decisions yet.': 'Ainda não há decisões.',
   'Assessment saved. Previous decisions remain in the history.': 'Avaliação salva. As decisões anteriores permanecem no histórico.',
+  'This run was not found. Showing another run instead.': 'Esta rodada não foi encontrada. Mostrando outra rodada.',
+  'This paper is not in the current queue. Showing the next unreviewed paper.': 'Este artigo não está na fila atual. Mostrando o próximo artigo não revisado.',
   'Run created with a frozen parameter snapshot.': 'Rodada criada com um retrato congelado dos parâmetros.',
   'Create a run first.': 'Crie uma rodada primeiro.',
   'period': 'período',
@@ -161,6 +245,83 @@ const PT = {
   'exact_title_year': 'título e ano idênticos',
   'candidate': 'candidato',
   'Qualitative, quantitative and mixed empirical evidence are eligible. Missing information is uncertainty, not exclusion. Avançar is not final inclusion. Context reviews are counted separately. Preserve original and adjudicated judgments.': 'Evidências empíricas qualitativas, quantitativas e mistas são elegíveis. Informações ausentes indicam incerteza, não exclusão. Avançar não é inclusão definitiva. Revisões de contexto são contadas separadamente. Preserve as decisões originais e adjudicadas.',
+  'Review workflow': 'Fluxo da revisão',
+  'Overview': 'Visão geral',
+  'Protocol': 'Protocolo',
+  'Search': 'Buscar',
+  'or': 'ou',
+  'Import': 'Importar',
+  'Deduplicate': 'Deduplicar',
+  'Filter': 'Filtrar',
+  'Screen': 'Triar',
+  'Eligibility': 'Elegibilidade',
+  'Code': 'Codificar',
+  'Review overview': 'Visão geral da revisão',
+  'Review flow': 'Fluxo da revisão',
+  'Each step keeps its own history. Nothing is deleted.': 'Cada etapa guarda seu histórico. Nada é apagado.',
+  'Record flow': 'Fluxo de registros',
+  'How records move from import to the current stage.': 'Como os registros avançam da importação até a etapa atual.',
+  'Decisions': 'Decisões',
+  'Reviewers': 'Revisores',
+  'Decisions recorded in this run, by person or agent.': 'Decisões registradas nesta rodada, por pessoa ou agente.',
+  'Latest full-text eligibility decision per record.': 'Última decisão de elegibilidade por registro.',
+  'Latest decision per record in this stage.': 'Última decisão por registro nesta etapa.',
+  'Exclusion reasons': 'Motivos de exclusão',
+  'Nothing yet.': 'Nada ainda.',
+  'No run yet.': 'Nenhuma rodada ainda.',
+  'Collect records to see how they flow through the review.': 'Colete registros para ver como eles avançam na revisão.',
+  'Imported': 'Importados',
+  'After deduplication': 'Após deduplicação',
+  'In the review queue': 'Na fila de revisão',
+  'Eligibility decided': 'Elegibilidade decidida',
+  'Retained for coding': 'Retidos para codificação',
+  'Coded': 'Codificados',
+  'Screened': 'Triados',
+  'Advancing': 'Avançando',
+  'Last decision': 'Última decisão',
+  'Agent': 'Agente',
+  'Done': 'Concluída',
+  'Up next': 'Próxima',
+  'Available': 'Disponível',
+  'Waiting': 'Aguardando',
+  'Collect records': 'Coletar registros',
+  'Keyword filters': 'Filtros por palavra-chave',
+  'Full-text eligibility': 'Elegibilidade do texto completo',
+  'Detailed coding': 'Codificação detalhada',
+  'Screen titles & abstracts': 'Triar títulos e resumos',
+  'Report & export': 'Relatório e exportação',
+  'Question, criteria and queries, frozen for this run.': 'Pergunta, critérios e consultas, congelados nesta rodada.',
+  'Search a source or import an export. Every source record is kept.': 'Busque em uma fonte ou importe uma exportação. Cada registro de origem é preservado.',
+  'Link exact duplicates. Originals and their decisions stay.': 'Vincule duplicatas exatas. Originais e suas decisões permanecem.',
+  'Optionally narrow the queue. Hidden records can return at any time.': 'Restrinja a fila, se quiser. Registros ocultos podem voltar a qualquer momento.',
+  'Read each paper and decide whether it stays for coding.': 'Leia cada artigo e decida se ele segue para a codificação.',
+  'Extract the evidence from each retained paper.': 'Extraia as evidências de cada artigo retido.',
+  'Decide on each record. Every revision keeps the earlier ones.': 'Decida sobre cada registro. Cada revisão preserva as anteriores.',
+  'Download the complete audit trail of this run.': 'Baixe a trilha de auditoria completa desta rodada.',
+  'JSON export with records, decisions and provenance': 'Exportação JSON com registros, decisões e proveniência',
+  'Search OpenAlex or import a JSON file': 'Busque no OpenAlex ou importe um arquivo JSON',
+  'After records arrive': 'Depois que os registros chegarem',
+  'Optional · no filter active': 'Opcional · nenhum filtro ativo',
+  'After papers are retained': 'Depois que artigos forem retidos',
+  'records': 'registros',
+  'linked': 'vinculados',
+  'hidden': 'ocultos',
+  'to decide': 'a decidir',
+  'to code': 'a codificar',
+  'to screen': 'a triar',
+  'decided': 'decididos',
+  'Open': 'Abrir',
+  'Continue': 'Continuar',
+  'Export ↗': 'Exportar ↗',
+  'Add records →': 'Adicionar registros →',
+  'Continue reviewing →': 'Continuar a revisão →',
+  'GET STARTED': 'PRIMEIROS PASSOS',
+  'Set up your first review': 'Configure sua primeira revisão',
+  'A run freezes your question, criteria and queries. Then collect records and screen them, step by step.': 'Uma rodada congela sua pergunta, critérios e consultas. Depois, colete registros e faça a triagem, etapa por etapa.',
+  'This run has no records yet. Search OpenAlex or import a file to begin.': 'Esta rodada ainda não tem registros. Busque no OpenAlex ou importe um arquivo para começar.',
+  'ALL STEPS COMPLETE': 'TODAS AS ETAPAS CONCLUÍDAS',
+  'Every record in this stage has a decision': 'Todos os registros desta etapa têm decisão',
+  'Export the run, or revise the protocol as a new run to start the next stage.': 'Exporte a rodada ou revise o protocolo em uma nova rodada para iniciar a próxima etapa.',
 };
 if (typeof EXTRA_PT !== 'undefined') Object.assign(PT, EXTRA_PT);
 
@@ -184,6 +345,19 @@ const EN = {
 };
 
 const PATTERNS_PT = [
+  [/^UP NEXT · STEP (\d+)$/, 'PRÓXIMA · ETAPA $1'],
+  [/^STEP (\d+) OF (\d+)$/, 'ETAPA $1 DE $2'],
+  [/^1 record awaits a decision\.$/, '1 registro aguarda decisão.'],
+  [/^(\d+) records await a decision\.$/, '$1 registros aguardam decisão.'],
+  [/^(\d+) imports? with provenance$/, '$1 importação(ões) com proveniência'],
+  [/^(\d+) unique records$/, '$1 registros únicos'],
+  [/^(\d+) active filters?$/, '$1 filtro(s) ativo(s)'],
+  [/^(\d+) of (\d+) decided · (\d+) retained$/, '$1 de $2 decididos · $3 retidos'],
+  [/^(\d+) of (\d+) retained papers coded$/, '$1 de $2 artigos retidos codificados'],
+  [/^(\d+) of (\d+) screened$/, '$1 de $2 triados'],
+  [/^(\d+) criteria · (\d+) quer(?:y|ies) · frozen$/, '$1 critérios · $2 consulta(s) · congelado'],
+  [/^Attached files \((\d+)\)$/, 'Arquivos anexados ($1)'],
+  [/^Eligibility history \((\d+)\)$/, 'Histórico de elegibilidade ($1)'],
   [/^Decision history \((\d+)\)$/, 'Histórico de decisões ($1)'],
   [/^Source provenance \((\d+)\)$/, 'Proveniência das fontes ($1)'],
   [/^(\d+) exact matches · (\d+) candidates$/, '$1 correspondências exatas · $2 candidatos'],
@@ -200,6 +374,7 @@ const PATTERNS_PT = [
   [/^Earlier stages: /, 'Etapas anteriores: '],
   [/^RECORD \/ /, 'REGISTRO / '],
 ];
+if (typeof EXTRA_PT_PATTERNS !== 'undefined') PATTERNS_PT.unshift(...EXTRA_PT_PATTERNS);
 const SKIP = 'script,style,textarea,pre,.abstract,.metadata,.record strong,[data-no-translate],[data-language]';
 
 let language = 'en';
@@ -220,7 +395,7 @@ function translateText(text) {
     if (pattern.test(normalized)) return normalized.replace(pattern, replacement);
   }
   // Exclusion options read "E04 · Mechanism": translate the label part.
-  if (normalized.startsWith('E')) {
+  if (/^(?:\d+ · )?E\d+ · /.test(normalized)) {
     for (const [key, value] of Object.entries(PT)) {
       if (normalized.includes(' · ' + key)) return normalized.replace(key, value);
     }
@@ -246,8 +421,10 @@ function applyLanguage() {
     const saved = attributes.get(el) || {};
     for (const attr of ['placeholder', 'aria-label']) {
       if (!el.hasAttribute(attr)) continue;
-      saved[attr] ??= el.getAttribute(attr);
-      el.setAttribute(attr, translateText(saved[attr]));
+      const value = el.getAttribute(attr);
+      if (!saved[attr] || value !== saved[attr].last) saved[attr] = {original: value};
+      saved[attr].last = translateText(saved[attr].original);
+      el.setAttribute(attr, saved[attr].last);
     }
     attributes.set(el, saved);
   });
@@ -259,7 +436,7 @@ function applyLanguage() {
       applyLanguage();
     };
   });
-  observer.observe(document.body, {subtree: true, childList: true, characterData: true});
+  observer.observe(document.body, {subtree: true, childList: true, characterData: true, attributeFilter: ['placeholder', 'aria-label']});
 }
 
 const observer = new MutationObserver(applyLanguage);

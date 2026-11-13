@@ -43,6 +43,9 @@ def parser():
     p = command('annotate', 'Save a judgment from an annotation JSON file', run=True)
     p.add_argument('record')
     p.add_argument('file')
+    p = command('eligibility', 'Save a full-text eligibility review from a JSON file', run=True)
+    p.add_argument('record')
+    p.add_argument('file')
     command('restore', 'Remove a duplicate link', run=True).add_argument('record')
     p = command('search', 'Execute a named query with an installed provider', run=True)
     p.add_argument('provider')
@@ -84,6 +87,8 @@ def execute(store, args):
             return store.restore(args.run, args.record)
         case 'import':
             return store.import_records(args.run, args.source, args.query, read(args.file))
+        case 'eligibility':
+            return store.review_eligibility(args.run, args.record, read(args.file))
         case 'annotate':
             return store.annotate(args.run, args.record, read(args.file))
         case 'search':

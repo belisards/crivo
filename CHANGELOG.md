@@ -8,11 +8,26 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 ## [0.5.0] - Unreleased
 
 ### Added
+- The review as a visible flow. The menu is a numbered stepper (Protocol → Collect → Deduplicate →
+  Filter → Screen, or Eligibility → Coding for full-text runs) that shows each step's status
+  (done, up next, available, waiting) and count. A new Overview (`/runs/RUN/overview`) shows the
+  next action, a card per step, the record flow from import to the current stage, the decision and
+  exclusion-reason breakdown, and decisions per reviewer. Each step's page opens with its place in
+  the flow and links to the neighbouring steps. A `crivo:ready` event tells downstream apps that
+  the initial view is in place, and `EXTRA_PT_PATTERNS` extends pattern translations.
+- Deep-linkable interface URLs (`/runs/RUN/screen/RECORD`, `/runs/RUN/protocol`, …) with
+  browser back/forward. The queue opens on the first unreviewed record and *Save & next*
+  jumps to the next unreviewed one.
 - Post-search keyword filters: preview, apply and switch off filters that keep or hide
   records mentioning chosen terms (case/accent-insensitive, word boundaries, `*` prefix
   wildcards, phrases). Records with missing text stay in the queue as unverifiable.
   Available in the interface, the API (`/api/runs/RUN/filters`) and the CLI
   (`crivo filter`, `crivo filters`, `crivo filter-toggle`). Schema migration 3.
+- Phone layout: a one-line application bar whose sections and tools fold into a menu, a slim
+  run header, the paper edge to edge, and a single-row thumb dock (queue, previous, Read /
+  Decide, Save & next, next) on every phone review, not only full-text focus mode.
+- The full-text reader opens on the original PDF on desktops and on readable text on phones;
+  the reviewer's choice carries over to the next paper.
 - `crivo backup DEST` writes a consistent copy of the database and full-text files while Crivo runs.
 - `crivo --version`; `/health` reports the running version.
 - Numbered schema migrations (`PRAGMA user_version`). Older databases upgrade on open;
@@ -29,6 +44,10 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 - `EXTRA_PT` translation hook for downstream applications.
 
 ### Changed
+- Interface layout: a compact top bar replaces the side menu, the review queue is the only
+  side panel (collapsible, remembered; a drawer on phones), the run summary shrinks to
+  stat chips and one sticky toolbar sits above the paper. From 1200px the decision form
+  stays beside the paper. The paper title links to its DOI or URL.
 - The browser interface, stylesheet and translations are readable, commented source
   rather than minified one-liners. Behaviour and the extension globals are unchanged.
 - Duplicate candidate search skips most pairs with cheap similarity bounds; results are identical.
