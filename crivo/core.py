@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import filters as keyword
+from . import reproduction as repro
 from . import taxonomy
 from .dedupe import classify
 from .errors import Conflict, CrivoError, NotFound
@@ -128,6 +129,7 @@ def validate_config(config, registry):
             required(query.get(key), f'query.{key}')
         if query['name'] in names:
             raise CrivoError('Query names must be unique within a run')
+        repro.validate_query_fields(query)
         names.add(query['name'])
     method = registry.method(config.get('method', 'scoping'))
     if 'active_stage' in config and config['active_stage'] not in method['stages']:
@@ -484,7 +486,23 @@ class Store:
             }
         # Deliberately omit endpoints, parameters and arbitrary plugin metadata: the
         # collection panel needs execution facts, not transport details or credentials.
-        search_fields = ('provider', 'query_name', 'started', 'finished', 'pages', 'reported_count', 'retrieved_count', 'complete')
+        search_fields = (
+            'provider',
+            'query_name',
+            'started',
+            'finished',
+            'pages',
+            'reported_count',
+            'retrieved_count',
+            'complete',
+            'status',
+            'reason',
+            'format',
+            'filename',
+            'file_sha256',
+            'executed_at',
+            'interface',
+        )
         result = []
         for row in rows:
             item = {**dict(row), 'added': added.get(row['id']), 'record_ids': list(record_ids[row['id']])}
@@ -895,20 +913,350 @@ class Store:
             'taxonomies': self.taxonomies(rid),
             'imports': imports,
             'events': events,
+            'search_report': self.search_report(rid),
         }
 
-    def search(self, rid, provider, query_name):
-        run = self.run(rid)
-        if provider not in self.registry.search:
-            raise CrivoError('Search provider not installed')
+    def frozen_query(self, run, query_name):
         query = next((q for q in run['snapshot']['queries'] if q['name'] == query_name), None)
         if not query:
             raise NotFound('Named query not found')
-        result = self.registry.search[provider](query, run['snapshot'])
+        return query
+
+    def search(self, rid, provider, query_name, count_only=False):
+        run = self.run(rid)
+        if provider not in self.registry.search:
+            raise CrivoError('Search provider not installed')
+        query = self.frozen_query(run, query_name)
+        if provider == 'openalex':
+            # Plugin providers define their own sources; the built-in connector needs a structured query.
+            repro.check_known_source(query)
+            if query['source'] != 'openalex':
+                raise CrivoError(f'Query {query_name!r} has source {query["source"]!r}; only openalex queries run with OpenAlex')
+        connector = self.registry.search[provider]
+        if count_only:
+            # A preview: one request, no import, no event.
+            if not callable(getattr(connector, 'count', None)):
+                raise CrivoError('This search provider has no count-only preview')
+            return {'count_only': True, 'run_id': rid, **connector.count(query, run['snapshot'])}
+        result = connector(query, run['snapshot'])
         if isinstance(result, SearchResult):
             imported = self.import_records(rid, query['source'], query['query'], result.records, result)
             return {**imported, 'search': result.provenance}
         return self.import_records(rid, query['source'], query['query'], result)
+
+    def import_export(
+        self,
+        rid,
+        *,
+        content=None,
+        records=None,
+        filename=None,
+        fmt='auto',
+        query_name=None,
+        source=None,
+        query=None,
+        reported_count=None,
+        executed_at=None,
+        interface=None,
+    ):
+        """Import an export file (or a record list) with file provenance, optionally linked to a frozen query.
+
+        Linked imports take the frozen query's source and exact text, and record the
+        file hash, the reported and retrieved counts and how the search was executed.
+        A count mismatch is reported as a warning; nothing is excluded or truncated.
+        """
+        run = self.run(rid)
+        reported_count = repro.count(reported_count, 'reported_count')
+        executed_at = repro.timestamp(executed_at)
+        interface = repro.optional_text(interface, 'interface')
+        if fmt is None:
+            fmt = 'auto'
+        if not isinstance(fmt, str):
+            raise CrivoError('format must be text')
+        if (content is None) == (records is None):
+            raise CrivoError('Supply either file content or a records list')
+        warnings = []
+        linked = None
+        if query_name is not None:
+            linked = self.frozen_query(run, required(query_name, 'query_name'))
+            repro.check_known_source(linked, self.registry.search)
+            if source is not None and required(source, 'source') != linked['source']:
+                raise CrivoError(f'source {source!r} conflicts with the frozen source {linked["source"]!r} of query {linked["name"]!r}')
+            source, query = linked['source'], linked['query']
+        source = required(source, 'source')
+        if query is None:
+            query = ''
+        meta, raw = {'filename': None, 'file_sha256': None, 'file_bytes': None}, None
+        if content is not None:
+            meta, raw = repro.file_metadata(content, filename)
+            fmt, records = self.parse_export(content, fmt)
+        else:
+            fmt = 'records' if fmt == 'auto' else fmt
+            if not isinstance(records, list):
+                raise CrivoError('records must be a list')
+        retrieved = len(records)
+        provenance = {
+            'provider': 'file',
+            'query_name': linked['name'] if linked else None,
+            'format': fmt,
+            **meta,
+            'reported_count': reported_count,
+            'retrieved_count': retrieved,
+            'executed_at': executed_at,
+            'interface': interface,
+        }
+        if reported_count is not None:
+            provenance['complete'] = reported_count == retrieved
+            if reported_count != retrieved:
+                warnings.append(
+                    f'The database reported {reported_count} results but the file holds {retrieved} records. '
+                    'Check export limits (for example per-file caps) and import the remaining parts.'
+                )
+        result = SearchResult(records, provenance, [raw] if raw else [])
+        imported = self.import_records(rid, source, query, records, result)
+        return {**imported, 'source': source, 'query_name': provenance['query_name'], 'search': provenance, 'warnings': warnings}
+
+    @staticmethod
+    def parse_export(content, fmt):
+        try:
+            from . import formats
+        except ImportError:
+            formats = None
+        if formats is None:
+            if fmt not in ('auto', 'crivo-json'):
+                raise CrivoError('Export parsers are not installed')
+            try:
+                records = json.loads(content.decode('utf-8-sig'))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise CrivoError('File is not a Crivo JSON record list') from None
+            return 'crivo-json', records
+        if fmt == 'auto':
+            fmt = formats.detect(content)
+            if not fmt:
+                raise CrivoError('Could not detect the file format; pass one of: ' + ', '.join(formats.FORMATS))
+        elif fmt not in formats.FORMATS:
+            raise CrivoError('format must be auto or one of: ' + ', '.join(formats.FORMATS))
+        return fmt, formats.parse(fmt, content)
+
+    def search_log(self, rid, query_name, status, *, reported_count=None, executed_at=None, interface=None, reason=None):
+        """Record a query outcome without records: executed with a count, or not executed with a reason."""
+        run = self.run(rid)
+        query = self.frozen_query(run, required(query_name, 'query_name'))
+        repro.check_known_source(query, self.registry.search)
+        if status not in repro.LOG_STATUSES:
+            raise CrivoError('status must be executed or not_executed')
+        reported_count = repro.count(reported_count, 'count')
+        reason = repro.optional_text(reason, 'reason')
+        if status == 'executed' and reported_count is None:
+            raise CrivoError('An executed query needs its reported result count')
+        if status == 'not_executed':
+            if not reason:
+                raise CrivoError('A query that was not executed needs a reason')
+            if reported_count is not None:
+                raise CrivoError('A query that was not executed has no result count')
+        provenance = {
+            'provider': 'log',
+            'query_name': query['name'],
+            'status': status,
+            'reported_count': reported_count,
+            'executed_at': repro.timestamp(executed_at),
+            'interface': repro.optional_text(interface, 'interface'),
+            'reason': reason,
+        }
+        imported = self.import_records(rid, query['source'], query['query'], [], SearchResult([], provenance, []))
+        return {**imported, 'search': provenance}
+
+    def search_report(self, rid):
+        """Per-query execution status, per-source counts and source overlap after deduplication."""
+        run = self.run(rid)
+        queries = run['snapshot'].get('queries', [])
+        by_name = {q['name']: q for q in queries}
+        with self.connect() as db:
+            imports = [
+                dict(r)
+                for r in db.execute('SELECT id,created,source,query,raw FROM imports WHERE run_id=? ORDER BY rowid', (rid,)).fetchall()
+            ]
+            details = {
+                r['import_id']: json.loads(r['provenance'])
+                for r in db.execute(
+                    'SELECT s.import_id,s.provenance FROM search_details s JOIN imports i ON i.id=s.import_id WHERE i.run_id=?', (rid,)
+                )
+            }
+            added, prior = {}, []
+            for event in db.execute("SELECT kind,data FROM events WHERE run_id=? AND kind IN ('import','prior_deduplication')", (rid,)):
+                data = json.loads(event['data'])
+                if event['kind'] == 'prior_deduplication':
+                    prior.append(data)
+                elif 'import_id' in data:
+                    added[data['import_id']] = data.get('added')
+            rows = db.execute('SELECT id,duplicate_of FROM records WHERE run_id=?', (rid,)).fetchall()
+            links = db.execute(
+                'SELECT p.import_id,p.record_id FROM provenance p JOIN imports i ON i.id=p.import_id WHERE i.run_id=?', (rid,)
+            ).fetchall()
+        canonical = repro.canonical_map(rows)
+        executions = defaultdict(list)
+        unlinked, import_source = [], {}
+        for item in imports:
+            search = details.get(item['id'], {})
+            name = search.get('query_name')
+            if name not in by_name:
+                # Older imports have no query_name: link them only by an exact source and query text match.
+                same = [q['name'] for q in queries if q['source'] == item['source'] and q['query'] == item['query']]
+                name = same[0] if len(same) == 1 else None
+            received = len(json.loads(item['raw']))
+            status = search.get('status', 'executed')
+            execution = {
+                'import_id': item['id'],
+                'provider': search.get('provider', 'manual'),
+                'status': status,
+                'executed_at': search.get('executed_at') or search.get('started') or item['created'],
+                'imported_at': item['created'],
+                'reported_count': search.get('reported_count'),
+                'retrieved_count': search.get('retrieved_count', received),
+                'added': added.get(item['id']),
+                'format': search.get('format'),
+                'file_sha256': search.get('file_sha256'),
+                'interface': search.get('interface'),
+                'complete': search.get('complete'),
+            }
+            if status == 'not_executed':
+                execution['reason'] = search.get('reason')
+            import_source[item['id']] = by_name[name]['source'] if name else item['source']
+            if name:
+                executions[name].append(execution)
+            else:
+                unlinked.append({**execution, 'source': item['source'], 'query': item['query']})
+        report_queries = []
+        for q in queries:
+            runs_of = executions[q['name']]
+            statuses = {e['status'] for e in runs_of}
+            status = 'executed' if 'executed' in statuses else 'not_executed' if 'not_executed' in statuses else 'not_recorded'
+            report_queries.append(
+                {
+                    'name': q['name'],
+                    'source': q['source'],
+                    'language': q.get('language'),
+                    'query': q['query'],
+                    'parameters': q.get('parameters'),
+                    'interface': q.get('interface'),
+                    'status': status,
+                    'executions': runs_of,
+                }
+            )
+        sources_by_record = defaultdict(set)
+        retrieved = defaultdict(int)
+        for link in links:
+            source = import_source[link['import_id']]
+            retrieved[source] += 1
+            sources_by_record[canonical[link['record_id']]].add(source)
+        sources = {}
+        for source in sorted(set(import_source.values())):
+            unique = sum(1 for found in sources_by_record.values() if source in found)
+            sources[source] = {'retrieved': retrieved.get(source, 0), 'unique_records': unique}
+        totals = {
+            'queries': len(queries),
+            'executed': sum(q['status'] == 'executed' for q in report_queries),
+            'not_executed': sum(q['status'] == 'not_executed' for q in report_queries),
+            'not_recorded': sum(q['status'] == 'not_recorded' for q in report_queries),
+            'retrieved': sum(retrieved.values()),
+            'records': len(rows),
+            'duplicates_linked': sum(1 for r in rows if r['duplicate_of']),
+            'unique_records': len(sources_by_record),
+            'prior_deduplication': {
+                'imports': len(prior),
+                'before': sum(p['before'] for p in prior),
+                'after': sum(p['after'] for p in prior),
+                'removed': sum(p['removed'] for p in prior),
+            },
+        }
+        return {
+            'run_id': rid,
+            'queries': report_queries,
+            'unlinked_imports': unlinked,
+            'sources': sources,
+            'overlap': repro.overlap(sources_by_record),
+            'pairwise_overlap': repro.pairwise(sources_by_record),
+            'totals': totals,
+        }
+
+    def compare_runs(self, rid, other_rid):
+        """Read-only comparison of the canonical records of two runs. Never copies judgments."""
+        if rid == other_rid:
+            raise CrivoError('Choose a different run to compare with')
+        mine, theirs = self.comparable_records(rid), self.comparable_records(other_rid)
+        exact, candidates = repro.match_records([r['data'] for r in mine], [r['data'] for r in theirs])
+
+        def view(item):
+            return {key: item[key] for key in ('record_id', 'title', 'doi', 'year', 'sources')}
+
+        found = []
+        for i, (j, reason) in sorted(exact.items()):
+            found.append({**view(mine[i]), 'match': {**view(theirs[j]), 'reason': reason}})
+        matched_theirs = {j for j, _ in exact.values()}
+        new = [view(mine[i]) for i in range(len(mine)) if i not in exact]
+        missing = [view(theirs[j]) for j in range(len(theirs)) if j not in matched_theirs]
+        possible = [{'record': view(mine[i]), 'other': view(theirs[j]), 'reason': 'candidate'} for i, j in candidates]
+        by_source = defaultdict(lambda: {'found_again': 0, 'new': 0, 'missing': 0})
+        for item in found:
+            for source in item['sources']:
+                by_source[source]['found_again'] += 1
+        for key, items in (('new', new), ('missing', missing)):
+            for item in items:
+                for source in item['sources']:
+                    by_source[source][key] += 1
+        return {
+            'run_id': rid,
+            'other_run_id': other_rid,
+            'counts': {
+                'records': len(mine),
+                'other_records': len(theirs),
+                'found_again': len(found),
+                'new': len(new),
+                'missing': len(missing),
+                'possible': len(possible),
+            },
+            'found_again': found,
+            'new': new,
+            'missing': missing,
+            'possible': possible,
+            'by_source': dict(sorted(by_source.items())),
+        }
+
+    def comparable_records(self, rid):
+        """Canonical records of a run with the sources of every linked occurrence (duplicates folded in)."""
+        run = self.run(rid)
+        names = {q['name']: q['source'] for q in run['snapshot'].get('queries', [])}
+        with self.connect() as db:
+            rows = db.execute('SELECT id,data,duplicate_of FROM records WHERE run_id=? ORDER BY rowid', (rid,)).fetchall()
+            imports = {}
+            for row in db.execute(
+                'SELECT i.id,i.source,s.provenance FROM imports i LEFT JOIN search_details s ON s.import_id=i.id WHERE i.run_id=?', (rid,)
+            ):
+                name = json.loads(row['provenance']).get('query_name') if row['provenance'] else None
+                imports[row['id']] = names.get(name, row['source'])
+            links = db.execute(
+                'SELECT p.import_id,p.record_id FROM provenance p JOIN imports i ON i.id=p.import_id WHERE i.run_id=?', (rid,)
+            ).fetchall()
+        canonical = repro.canonical_map(rows)
+        sources = defaultdict(set)
+        for link in links:
+            sources[canonical[link['record_id']]].add(imports[link['import_id']])
+        result = []
+        for row in rows:
+            if row['id'] != canonical[row['id']]:
+                continue
+            data = json.loads(row['data'])
+            result.append(
+                {
+                    'record_id': row['id'],
+                    'title': data['title'],
+                    'doi': data.get('doi', ''),
+                    'year': data.get('year', ''),
+                    'sources': sorted(sources[row['id']]),
+                    'data': data,
+                }
+            )
+        return result
 
     def backup(self, destination):
         """Write a consistent copy of the database and its full-text files while Crivo may be running."""
