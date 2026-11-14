@@ -31,3 +31,11 @@
 .results-section-heading p { margin-top: 0; }
 .results-detail { margin-top: 20px; }
 .results-detail summary { cursor: pointer; color: #286c50; }
+.results-dimensions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 24px; }
+.results-dimensions label { display: grid; gap: 6px; flex: 1 1 180px; min-width: 0; }
+.results-dimensions select { width: 100%; }
+.results-choice { display: block; width: 100%; padding: 6px; text-align: left; font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.results-choice:hover, .results-choice:focus-visible { background: #edf5ef; border-color: #287757; }
+.results-sankey [data-results-selection] { cursor: pointer; }
+.results-sankey [data-results-selection]:focus-visible { outline: 2px solid #287757; }
+.results-sankey .map-links path:focus-visible { stroke-opacity: .85; }
