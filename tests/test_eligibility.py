@@ -117,6 +117,34 @@ class Eligibility(unittest.TestCase):
             server.server_close()
             thread.join()
 
+    def test_agent_suggestions_never_change_decisions(self):
+        human = self.store.review_eligibility(self.run, self.record, self.note)
+        agent = {
+            'decision': 'exclude',
+            'exclusion_code': 'E07',
+            'reviewer': 'agent-ft',
+            'rationale': 'Essay',
+            'quote': 'An essay',
+            'page': 3,
+        }
+        with self.assertRaises(CrivoError):
+            self.store.suggest(self.run, self.record, agent)
+        with self.assertRaises(CrivoError):
+            self.store.suggest(self.run, self.record, {**agent, 'actor_type': 'agent', 'exclusion_code': 'E99'})
+        with self.assertRaises(NotFound):
+            self.store.suggest(self.run, 'missing', {**agent, 'actor_type': 'agent'})
+        saved = self.store.suggest(self.run, self.record, {**agent, 'actor_type': 'agent'})
+        record = self.store.records(self.run)[0]
+        self.assertEqual([e['id'] for e in record['eligibility']], [human['id']])
+        self.assertEqual(record['eligibility'][-1]['data']['decision'], 'retain')
+        self.assertEqual(record['suggestions'][-1]['id'], saved['id'])
+        self.assertEqual(record['suggestions'][-1]['data']['kind'], 'eligibility')
+        self.assertGreater(record['suggestions'][-1]['created'], record['eligibility'][-1]['created'])
+        self.assertIn('suggestion', [e['kind'] for e in self.store.export(self.run)['events']])
+        other = self.store.create_run('other', self.config)['id']
+        with self.assertRaises(NotFound):
+            self.store.suggest(other, self.record, {**agent, 'actor_type': 'agent'})
+
     def test_migration_preserves_existing_coding_and_frozen_runs(self):
         old_path = Path(self.tmp.name) / 'old.sqlite'
         with sqlite3.connect(old_path) as db:
@@ -133,6 +161,7 @@ class Eligibility(unittest.TestCase):
         self.assertEqual(upgraded.run(self.run)['hash'], run['hash'])
         self.assertEqual(upgraded.records(self.run)[0]['annotations'][0]['data'], self.coding)
         self.assertEqual(upgraded.records(self.run)[0]['eligibility'], [])
+        self.assertEqual(upgraded.records(self.run)[0]['suggestions'], [])
 
 
 if __name__ == '__main__':

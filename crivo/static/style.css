@@ -915,3 +915,14 @@ a.button { display: inline-block; border-radius: 6px; background: var(--green); 
   .flow-step .progress, .flow-step .flow-detail { grid-column: 2 / 4; }
   .flow-step .flow-about { display: none; }
 }
+
+/* Agent suggestions sit beside the decision, visibly separate from it. */
+.tag.ai { background: #e6eef5; color: #3a5a78; }
+.ai-note { margin: 18px 0 6px; padding: 14px 16px; border: 1px solid #c9d8e6; border-left: 4px solid #6f8fb5; border-radius: 8px; background: #f6f9fc; font-size: 13px; }
+.ai-note[data-state="disagrees"] { border-left-color: var(--amber); background: #fffaf0; border-color: #ecd9b4; }
+.ai-note[data-state="agrees"] { border-left-color: var(--green); }
+.ai-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ai-note p { margin: 8px 0 0; }
+.ai-decision { font-size: 14px; }
+.ai-note blockquote { margin: 10px 0 0; padding: 8px 12px; border-left: 2px solid #b8c4ba; background: #fff; font: 14px/1.6 Georgia, serif; white-space: pre-wrap; }
+.ai-note .muted { font-size: 11px; }

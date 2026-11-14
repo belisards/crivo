@@ -8,6 +8,10 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 ## [0.5.0] - Unreleased
 
 ### Added
+- Agent suggestions (schema migration 5): append-only eligibility advice from an agent (`actor_type=agent`),
+  stored beside and never replacing human decisions. `Store.suggest`, `POST /api/runs/RUN/suggest`
+  and `crivo suggest`. The eligibility form shows the AI note with its quote, and a *To re-check* queue lists
+  papers whose latest human decision, saved before the suggestion, disagrees with it.
 - The review as a visible flow. The menu is a numbered stepper (Protocol → Collect → Deduplicate →
   Filter → Screen, or Eligibility → Coding for full-text runs) that shows each step's status
   (done, up next, available, waiting) and count. A new Overview (`/runs/RUN/overview`) shows the

@@ -88,6 +88,9 @@ def handler(store):
         def annotation_data(self, data):
             return data
 
+        def suggestion_data(self, data):
+            return data
+
         def static(self, filename):
             file = STATIC / filename
             return self.reply(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] + '; charset=utf-8')
@@ -169,6 +172,8 @@ def handler(store):
                 if operation == 'eligibility':
                     review = self.annotation_data(data['review'])
                     return self.reply(201, store.review_eligibility(rid, data['record_id'], review))
+                if operation == 'suggest':
+                    return self.reply(201, store.suggest(rid, data['record_id'], self.suggestion_data(data['suggestion'])))
                 if operation == 'annotate':
                     annotation = self.annotation_data(data['annotation'])
                     return self.reply(201, store.annotate(rid, data['record_id'], annotation))

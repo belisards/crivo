@@ -23,6 +23,12 @@ const readerCache = new Map();
 const eligibilityLabels = {retain: 'Retain for coding', exclude: 'Exclude', uncertain: 'Unsure / revisit'};
 function eligibilityMode() { return stage() === 'full_text' && reviewStep === 'eligibility'; }
 function eligibilityOf(record) { return record.eligibility?.at(-1); }
+function suggestionOf(record) { return record.suggestions?.at(-1); }
+// An agent suggestion asks for a re-check while it disagrees with a human decision saved before it.
+function toRecheck(record) {
+  const [suggestion, decision] = [suggestionOf(record), eligibilityOf(record)];
+  return !!(suggestion && decision && suggestion.created > decision.created && suggestion.data.decision !== decision.data.decision);
+}
 function switchReviewStep(step) {
   if (!mayLeave()) return;
   dirty = false;
@@ -330,6 +336,7 @@ function matchesFilter(record, filter) {
     case 'pending': return !latest(record) || (eligibilityMode() && latest(record)?.data.decision === 'uncertain');
     case 'with_text': return record.documents.length > 0;
     case 'without_text': return record.documents.length === 0;
+    case 'recheck': return toRecheck(record);
     default: return latest(record)?.data.decision === filter;
   }
 }
@@ -365,7 +372,8 @@ function render() {
     '<option value="all">All active records</option><option value="pending">Unreviewed</option>' +
     '<option value="with_text">Full text attached</option><option value="without_text">Full text missing</option>' +
     decisions.map(d => `<option value="${esc(d)}">${esc(eligibilityMode() ? eligibilityLabels[d] : d)}</option>`).join('') +
-    (records.some(r => r.filtered_out) ? '<option value="filtered">Hidden by keyword filters</option>' : '');
+    (records.some(r => r.filtered_out) ? '<option value="filtered">Hidden by keyword filters</option>' : '') +
+    (eligibilityMode() && records.some(r => r.suggestions?.length) ? `<option value="recheck">To re-check: AI disagrees (${activeRecords().filter(toRecheck).length})</option>` : '');
   if ([...$('#statusFilter').options].some(o => o.value === priorFilter)) $('#statusFilter').value = priorFilter;
 
   $('#runTitle').setAttribute('data-no-translate', '');
@@ -396,7 +404,8 @@ function renderStats() {
     ? [[active.length, 'Papers for eligibility'],
       [active.filter(r => eligibilityOf(r)?.data.decision === 'retain').length, 'Retained for coding'],
       [active.filter(r => eligibilityOf(r)?.data.decision === 'exclude').length, 'Excluded after full text'],
-      [active.filter(r => !eligibilityOf(r) || eligibilityOf(r).data.decision === 'uncertain').length, 'Awaiting eligibility decision']]
+      [active.filter(r => !eligibilityOf(r) || eligibilityOf(r).data.decision === 'uncertain').length, 'Awaiting eligibility decision'],
+      ...(active.some(toRecheck) ? [[active.filter(toRecheck).length, 'To re-check']] : [])]
     : stage() === 'full_text'
     ? [
       [active.length, 'Records in this run'],
@@ -451,10 +460,12 @@ function pipeline() {
     const decided = active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length;
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
     const coded = retained.filter(r => lastOf(r, 'full_text')).length;
+    const recheck = active.filter(toRecheck).length;
     steps.push(
-      {id: 'screen', view: 'screen', reviewStep: 'eligibility', title: 'Full-text eligibility', progress: [decided, active.length],
-        status: !active.length ? 'waiting' : decided < active.length ? 'next' : 'done', number: active.length - decided, unit: 'to decide',
-        detail: `${decided} of ${active.length} decided · ${retained.length} retained`,
+      {id: 'screen', view: 'screen', reviewStep: 'eligibility', title: 'Full-text eligibility', progress: [decided, active.length], recheck,
+        status: !active.length ? 'waiting' : decided < active.length || recheck ? 'next' : 'done',
+        number: decided < active.length ? active.length - decided : recheck, unit: decided < active.length ? 'to decide' : 'to re-check',
+        detail: `${decided} of ${active.length} decided · ${retained.length} retained` + (recheck ? ` · ${recheck} to re-check` : ''),
         about: 'Read each paper and decide whether it stays for coding.'},
       {id: 'coding', view: 'screen', reviewStep: 'coding', title: 'Detailed coding', progress: [coded, retained.length],
         status: !retained.length ? 'waiting' : coded < retained.length ? 'next' : 'done', number: retained.length - coded, unit: 'to code',
@@ -476,6 +487,16 @@ function pipeline() {
 
 function openStep(step) {
   if (step.id === 'report') { location.assign(`/api/runs/${current.id}/export`); return; }
+  if (step.unit === 'to re-check') {
+    if (section === 'screen' && !mayLeave()) return;
+    dirty = false;
+    reviewStep = 'eligibility';
+    selected = null;
+    view('screen');
+    setQueueFilters('', 'recheck');
+    filterQueue();
+    return;
+  }
   if (step.reviewStep && stage() === 'full_text' && step.reviewStep !== reviewStep) {
     if (section !== 'screen') { if (!mayLeave()) return; reviewStep = step.reviewStep; $('#statusFilter').value = 'all'; selected = null; view('screen'); }
     else switchReviewStep(step.reviewStep);
@@ -513,7 +534,7 @@ function renderFlow() {
     return;
   }
   $('#nextStep').innerHTML = next
-    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${esc(next.title)}</h2><p>${next.id === 'collect' ? 'This run has no records yet. Search OpenAlex or import a file to begin.' : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : 'Continue reviewing'} →</button>`
+    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${esc(next.title)}</h2><p>${next.id === 'collect' ? 'This run has no records yet. Search OpenAlex or import a file to begin.' : next.unit === 'to re-check' ? `${plural(next.number, 'paper has', 'papers have')} an AI note that disagrees with your decision.` : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : next.unit === 'to re-check' ? 'Open the re-check queue' : 'Continue reviewing'} →</button>`
     : `<div><span class="eyebrow">ALL STEPS COMPLETE</span><h2>Every record in this stage has a decision</h2><p>Export the run, or revise the protocol as a new run to start the next stage.</p></div><a class="button" href="/api/runs/${current.id}/export">Export this run ↗</a>`;
   if (next) $('#nextAction').onclick = () => openStep(next);
   applyWidths();
@@ -622,6 +643,7 @@ function recordTags(record) {
   if (record.documents.length) tags.push('<span class="tag">Full text</span>');
   if (record.filtered_out) tags.push('<span class="tag excluir">Filtered out</span>');
   else if (record.filters.some(f => f.outcome === 'unverifiable')) tags.push('<span class="tag incerto">Unverifiable</span>');
+  if (eligibilityMode() && toRecheck(record)) tags.push(`<span class="tag ai">AI: ${esc(eligibilityLabels[suggestionOf(record).data.decision])}</span>`);
   const decision = latest(record)?.data.decision;
   const previous = record.annotations.at(-1)?.data;
   if (stage() && !decision && previous) {
@@ -763,6 +785,7 @@ function eligibilityForm(record, method, data) {
   return `<form id="annotationForm" class="eligibility-form">
     <div class="section-title"><h3>Does this paper belong in the review?</h3><span class="tag">${eligibilityOf(record) ? 'Revision' : 'New decision'}</span></div>
     <p class="muted">Read the full paper, then decide whether to retain it for detailed coding. Exclusion keeps the paper and its history.</p>
+    ${suggestionPanel(record)}
     <details><summary>Review criteria</summary><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
     <input type="hidden" name="decision" value="${esc(data.decision || '')}">
     <div class="eligibility-choices">${Object.entries(eligibilityLabels).map(([value, label], i) => `<button type="button" class="outline" data-eligibility="${value}" aria-pressed="${data.decision === value}"><kbd>${['R', 'E', 'U'][i]}</kbd> <span>${label}</span></button>`).join('')}</div>
@@ -777,6 +800,23 @@ function eligibilityForm(record, method, data) {
     <details class="shortcut-help"><summary>Keyboard shortcuts</summary><p><kbd>R</kbd> Retain · <kbd>E</kbd> Exclude · <kbd>U</kbd> Unsure<br><kbd>1–9</kbd> Exclusion reason · <kbd>J</kbd>/<kbd>K</kbd> Next / previous<br><kbd>Ctrl+Enter</kbd> Save & next · <kbd>F</kbd> Focus mode</p><p class="muted">Letter shortcuts work outside text fields. Click outside the PDF to use review shortcuts.</p></details>
     <div class="save"><span id="draftStatus" class="muted" role="status">Choose a decision, then save</span><div class="review-actions"><button>Save decision</button><button name="advance" value="next">Save & next</button></div></div>
   </form>`;
+}
+
+function suggestionPanel(record) {
+  const suggestion = suggestionOf(record);
+  if (!suggestion) return '';
+  const data = suggestion.data;
+  const codes = current.snapshot.method_snapshot.exclusion_codes;
+  const human = eligibilityOf(record);
+  const state = toRecheck(record) ? 'disagrees' : human && human.data.decision === data.decision ? 'agrees' : human && human.created > suggestion.created ? 'reviewed' : 'open';
+  const where = data.page ? `p. ${Number(data.page)}` : data.location || '';
+  return `<aside class="ai-note" data-state="${state}" aria-label="AI suggestion">
+    <div class="ai-head"><span class="eyebrow">AI NOTE · ${esc(data.reviewer)}</span><span class="tag ai">${{disagrees: 'Disagrees with your decision', agrees: 'Agrees with your decision', reviewed: 'Re-checked', open: 'Suggestion'}[state]}</span></div>
+    <p class="ai-decision"><strong>${esc(eligibilityLabels[data.decision])}</strong>${data.exclusion_code ? ` · <span>${esc(data.exclusion_code)} · ${esc(codes[data.exclusion_code] || '')}</span>` : ''}${data.confidence ? ` · <span>${esc(data.confidence)} confidence</span>` : ''}</p>
+    <p data-no-translate>${esc(data.rationale)}</p>
+    ${data.quote ? `<blockquote data-no-translate>${esc(data.quote)}</blockquote><p class="muted">${esc(where)}</p>` : ''}
+    <p class="muted">A suggestion only. It never changes your decision; saving a decision clears it from the re-check queue.</p>
+  </aside>`;
 }
 
 function chooseEligibility(decision) {

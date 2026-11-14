@@ -322,6 +322,15 @@ const PT = {
   'ALL STEPS COMPLETE': 'TODAS AS ETAPAS CONCLUÍDAS',
   'Every record in this stage has a decision': 'Todos os registros desta etapa têm decisão',
   'Export the run, or revise the protocol as a new run to start the next stage.': 'Exporte a rodada ou revise o protocolo em uma nova rodada para iniciar a próxima etapa.',
+  'AI suggestion': 'Sugestão da IA',
+  'Disagrees with your decision': 'Discorda da sua decisão',
+  'Agrees with your decision': 'Concorda com a sua decisão',
+  'Re-checked': 'Reconferido',
+  'Suggestion': 'Sugestão',
+  'To re-check': 'A reconferir',
+  'A suggestion only. It never changes your decision; saving a decision clears it from the re-check queue.': 'Apenas uma sugestão. Ela nunca altera sua decisão; salvar uma decisão tira o artigo da fila de reconferência.',
+  'to re-check': 'a reconferir',
+  'Open the re-check queue →': 'Abrir a fila de reconferência →',
 };
 if (typeof EXTRA_PT !== 'undefined') Object.assign(PT, EXTRA_PT);
 
@@ -345,6 +354,16 @@ const EN = {
 };
 
 const PATTERNS_PT = [
+  [/^AI NOTE · (.+)$/, 'NOTA DA IA · $1'],
+  [/^AI: Retain for coding$/, 'IA: reter'],
+  [/^AI: Exclude$/, 'IA: excluir'],
+  [/^AI: Unsure \/ revisit$/, 'IA: incerto'],
+  [/^To re-check: AI disagrees \((\d+)\)$/, 'A reconferir: IA discorda ($1)'],
+  [/^(\d+) papers? ha(?:s|ve) an AI note that disagrees with your decision\.$/, '$1 artigo(s) com nota da IA que discorda da sua decisão.'],
+  [/^(\d+) of (\d+) decided · (\d+) retained · (\d+) to re-check$/, '$1 de $2 decididos · $3 retidos · $4 a reconferir'],
+  [/^high confidence$/, 'confiança alta'],
+  [/^medium confidence$/, 'confiança média'],
+  [/^low confidence$/, 'confiança baixa'],
   [/^UP NEXT · STEP (\d+)$/, 'PRÓXIMA · ETAPA $1'],
   [/^STEP (\d+) OF (\d+)$/, 'ETAPA $1 DE $2'],
   [/^1 record awaits a decision\.$/, '1 registro aguarda decisão.'],
