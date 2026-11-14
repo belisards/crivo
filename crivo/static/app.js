@@ -24,7 +24,18 @@ let readerFontSize = 18;
 let readerView = null;
 let mobileScroll = {};
 const readerCache = new Map();
-const eligibilityLabels = {retain: 'Retain for coding', exclude: 'Exclude', uncertain: 'Unsure / revisit'};
+const eligibilityLabels = {retain: 'Retain for coding', exclude: 'Exclude', uncertain: 'Unsure / revisit', context: 'Keep for context'};
+const articleTagLabels = {
+  literature_review: 'Literature review', systematic_review_meta_analysis: 'Systematic review / meta-analysis',
+  conceptual_theoretical: 'Conceptual / theoretical', methodological: 'Methodological', background_definitions: 'Background / definitions',
+};
+function availableEligibility() {
+  return (current?.snapshot.method_snapshot.eligibility_decisions || ['retain', 'exclude', 'uncertain']).map(d => [d, eligibilityLabels[d]]);
+}
+function articleTagsForm(data) {
+  return `<fieldset class="article-tags"><legend>Article tags</legend>${Object.entries(articleTagLabels).map(([value, label]) => `<label><input type="checkbox" name="tags" value="${value}" ${(data.tags || []).includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset>`;
+}
+
 function eligibilityMode() { return stage() === 'full_text' && reviewStep === 'eligibility'; }
 function eligibilityOf(record) { return record.eligibility?.at(-1); }
 function suggestionOf(record) { return record.suggestions?.filter(s => s.data.kind !== 'change').at(-1); }
@@ -379,7 +390,7 @@ function render() {
   $('#eligibilityStep').setAttribute('aria-pressed', String(reviewStep === 'eligibility'));
   $('#codingStep').setAttribute('aria-pressed', String(reviewStep === 'coding'));
   $('#codingCount').textContent = `(${records.filter(r => !r.duplicate_of && !r.filtered_out && eligibilityOf(r)?.data.decision === 'retain').length})`;
-  const decisions = eligibilityMode() ? Object.keys(eligibilityLabels) : method.decisions;
+  const decisions = eligibilityMode() ? availableEligibility().map(([key]) => key) : method.decisions;
   const priorFilter = $('#statusFilter').value;
   $('#statusFilter').innerHTML =
     '<option value="all">All active records</option><option value="pending">Unreviewed</option>' +
@@ -417,6 +428,7 @@ function renderStats() {
     ? [[active.length, 'Papers for eligibility'],
       [active.filter(r => eligibilityOf(r)?.data.decision === 'retain').length, 'Retained for coding'],
       [active.filter(r => eligibilityOf(r)?.data.decision === 'exclude').length, 'Excluded after full text'],
+      ...(current.snapshot.method_snapshot.eligibility_decisions?.includes('context') ? [[active.filter(r => eligibilityOf(r)?.data.decision === 'context').length, 'Kept for context']] : []),
       [active.filter(r => !eligibilityOf(r) || eligibilityOf(r).data.decision === 'uncertain').length, 'Awaiting eligibility decision'],
       ...(active.some(toRecheck) ? [[active.filter(toRecheck).length, 'To re-check']] : [])]
     : stage() === 'full_text'
@@ -472,7 +484,7 @@ function pipeline() {
       about: 'Optionally narrow the queue. Hidden records can return at any time.'},
   ];
   if (full) {
-    const decided = active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length;
+    const decided = active.filter(r => ['retain', 'context', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length;
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
     const coded = retained.filter(r => lastOf(r, 'full_text')).length;
     const recheck = active.filter(toRecheck).length;
@@ -596,7 +608,7 @@ function renderFunnel() {
   const rows = [...(prior.length ? [['Found before import', before], ['Unique before import', prior.reduce((sum, p) => sum + p.after, 0)]] : []), ['Imported', records.length], ...(unique.length < records.length ? [['After deduplication', unique.length]] : []), ['In the review queue', active.length, 'flowbar']];
   if (stage() === 'full_text') {
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
-    rows.push(['Eligibility decided', active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length, 'flowbar'],
+    rows.push(['Eligibility decided', active.filter(r => ['retain', 'context', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length, 'flowbar'],
       ['Retained for coding', retained.length, 'retain'], ['Coded', retained.filter(r => lastOf(r, 'full_text')).length, 'retain']);
   } else {
     const screened = active.filter(r => lastOf(r, stage() || 'title_abstract'));
@@ -790,7 +802,8 @@ function eligibilityForm(record, method, data) {
     ${suggestionPanel(record)}
     <details><summary>Review criteria</summary><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
     <input type="hidden" name="decision" value="${esc(data.decision || '')}">
-    <div class="eligibility-choices">${Object.entries(eligibilityLabels).map(([value, label], i) => `<button type="button" class="outline" data-eligibility="${value}" aria-pressed="${data.decision === value}"><kbd>${['R', 'E', 'U'][i]}</kbd> <span>${label}</span></button>`).join('')}</div>
+    <div class="eligibility-choices">${availableEligibility().map(([value, label]) => `<button type="button" class="outline" data-eligibility="${value}" aria-pressed="${data.decision === value}"><kbd>${({retain: 'R', exclude: 'E', uncertain: 'U', context: 'C'})[value]}</kbd> <span>${label}</span></button>`).join('')}</div>
+    ${articleTagsForm(data)}
     <div id="exclusionFields" class="${data.decision === 'exclude' ? '' : 'hidden'}">
       <label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${codes.map(([code,label], i) => `<option value="${esc(code)}" ${code === data.exclusion_code ? 'selected' : ''}>${i + 1} · ${esc(code)} · ${esc(label)}</option>`).join('')}</select></label>
       <label>Supporting quote<textarea name="quote" rows="2">${esc(data.quote || '')}</textarea></label>
@@ -828,8 +841,15 @@ function chooseEligibility(decision) {
   form.dispatchEvent(new Event('input', {bubbles: true}));
 }
 
+// Detailed coding follows full-text eligibility, which already settled exclusion and the period.
+const CODING_SKIPS = ['period'];
+function codingMode() { return stage() === 'full_text' && reviewStep === 'coding'; }
+function formFields(method) { return codingMode() ? method.fields.filter(f => !CODING_SKIPS.includes(f)) : method.fields; }
+
 function assessmentForm(record, method, data) {
-  const defaultDecision = data.decision || (method.decisions.includes('incerto') ? 'incerto' : method.decisions[0]);
+  const coding = codingMode();
+  const decisions = coding ? method.decisions.filter(d => d !== 'excluir') : method.decisions;
+  const defaultDecision = decisions.includes(data.decision) ? data.decision : decisions.includes('incerto') ? 'incerto' : decisions[0];
   const exclusionOptions = Object.entries(method.exclusion_codes)
     .map(([code, label]) => `<option value="${esc(code)}" ${code === data.exclusion_code ? 'selected' : ''}>${esc(code)} · ${esc(label)}</option>`)
     .join('');
@@ -837,15 +857,16 @@ function assessmentForm(record, method, data) {
     <form id="annotationForm">
       <h3>Your assessment</h3>
       <details><summary>Method guidance & project criteria</summary><p>${esc(method.guidance)}</p><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
-      <div class="checks">${method.fields.map(f => `<label>${esc(f)}<select name="check_${esc(f)}">${options(['uncertain', 'meets', 'fails'], data.checks?.[f] || 'uncertain')}</select></label>`).join('')}</div>
+      ${articleTagsForm(data)}
+      <div class="checks">${formFields(method).map(f => `<label>${esc(f)}<select name="check_${esc(f)}">${options(['uncertain', 'meets', 'fails'], data.checks?.[f] || 'uncertain')}</select></label>`).join('')}</div>
       <div class="formgrid">
-        <label>Decision<select name="decision">${options(method.decisions, defaultDecision)}</select></label>
+        <label>Decision<select name="decision">${options(decisions, defaultDecision)}</select></label>
         <label>Stage<select name="stage">${options(method.stages, data.stage || stage() || method.stages[0])}</select></label>
         <label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label>
-        <label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${exclusionOptions}</select></label>
+        ${coding ? '' : `<label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${exclusionOptions}</select></label>`}
       </div>
       <label>Rationale<textarea name="rationale" required rows="2">${esc(data.rationale || '')}</textarea></label>
-      <label>Evidence quote<textarea name="quote" rows="2" placeholder="Required for exclusion; preserve the original wording">${esc(data.quote || '')}</textarea></label>
+      <label>Evidence quote<textarea name="quote" rows="2" placeholder="${coding ? 'Optional; preserve the original wording' : 'Required for exclusion; preserve the original wording'}">${esc(data.quote || '')}</textarea></label>
       <label>Page / section<input name="location" value="${esc(data.location || '')}"></label>
       <label>Notes<textarea name="notes" rows="2">${esc(data.notes || '')}</textarea></label>
       <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button>Save assessment</button><button name="advance" value="next" class="outline">Save & next</button></div></div>
@@ -902,19 +923,20 @@ function renderPaper() {
     if (isEligibility) {
       if (!annotation.decision) throw Error(translateText('Choose a decision before saving.'));
       if (annotation.decision === 'exclude' && !annotation.rationale.trim()) throw Error(translateText('Explain why this paper should be excluded.'));
-      if (!annotation.rationale.trim()) annotation.rationale = translateText(annotation.decision === 'retain' ? 'Retained for detailed coding after full-text review.' : 'Full-text eligibility remains uncertain; revisit this paper.');
+      if (!annotation.rationale.trim()) annotation.rationale = translateText(annotation.decision === 'retain' ? 'Retained for detailed coding after full-text review.' : annotation.decision === 'context' ? 'Kept as supporting context, separate from empirical coding.' : 'Full-text eligibility remains uncertain; revisit this paper.');
       if (annotation.decision !== 'exclude') { annotation.exclusion_code = ''; annotation.quote = ''; annotation.location = ''; }
     } else {
       annotation.checks = {};
       annotation.expected_eligibility = eligibilityOf(record)?.id || null;
     }
-    for (const field of isEligibility ? [] : method.fields) {
+    for (const field of isEligibility ? [] : formFields(method)) {
       annotation.checks[field] = annotation['check_' + field];
       delete annotation['check_' + field];
     }
     // The server rejects the save if someone else decided in the meantime.
     annotation.expected_previous = previous?.id || null;
     annotation.actor_type = 'human';
+    annotation.tags = [...event.target.querySelectorAll('input[name=tags]:checked')].map(input => input.value);
     saving = true;
     const controls = [...event.target.elements].map(el => [el, el.disabled]);
     controls.forEach(([el]) => { el.disabled = true; });
@@ -1234,7 +1256,8 @@ document.addEventListener('keydown', event => {
   const key = event.key.toLowerCase();
   if (key === 'f') { event.preventDefault(); toggleFocus(!document.body.classList.contains('review-focus')); return; }
   if (eligibilityMode()) {
-    const decision = {r: 'retain', e: 'exclude', u: 'uncertain'}[key];
+    const decision = {r: 'retain', e: 'exclude', u: 'uncertain', c: 'context'}[key];
+    if (decision === 'context' && !availableEligibility().some(([value]) => value === 'context')) return;
     if (decision) { event.preventDefault(); chooseEligibility(decision); return; }
     const form = $('#annotationForm');
     if (/^[1-9]$/.test(key) && form?.elements.decision.value === 'exclude') {

@@ -1,4 +1,4 @@
-"""Full-text stage UI: stage-aware counters, documents, filters, keyboard navigation and E09."""
+"""Full-text stage UI: stage-aware counters, documents, filters, keyboard navigation and the coding form without exclusion or period."""
 
 import json
 import os
@@ -63,10 +63,10 @@ with sync_playwright() as p:
     assert pg.locator('.record').count() == 1
     pg.select_option('#statusFilter', 'all')
     pg.locator(f'[data-record="{a}"]').click()
-    pg.select_option('select[name=decision]', 'excluir')
-    pg.select_option('select[name=exclusion_code]', 'E09')
-    pg.fill('textarea[name=rationale]', 'Text in German')
-    pg.fill('textarea[name=quote]', 'Einleitung')
+    assert pg.locator('select[name=exclusion_code]').count() == 0 and pg.locator('select[name=check_period]').count() == 0
+    assert 'excluir' not in pg.locator('select[name=decision]').inner_text()
+    pg.select_option('select[name=decision]', 'contexto')
+    pg.fill('textarea[name=rationale]', 'Coded as context')
     pg.get_by_role('button', name='Save assessment', exact=True).click()
     pg.locator('#notice', has_text='saved').wait_for()
     pg.locator(f'[data-record="{b}"]').click()

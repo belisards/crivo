@@ -2,6 +2,25 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Optional; preserve the original wording': 'Opcional; preserve o texto original',
+  'Keep for context': 'Manter como contexto',
+  'Kept for context': 'Mantidos como contexto',
+  'Article tags': 'Marcadores do artigo',
+  'Literature review': 'Revisão de literatura',
+  'Systematic review / meta-analysis': 'Revisão sistemática / meta-análise',
+  'Conceptual / theoretical': 'Conceitual / teórico',
+  'Methodological': 'Metodológico',
+  'Background / definitions': 'Fundamentação / definições',
+  'Kept as supporting context, separate from empirical coding.': 'Mantido como contexto, separado da codificação empírica.',
+  'Recommendation mechanism not substantively studied': 'Mecanismo de recomendação não investigado substantivamente',
+  'Proposed, simulated or offline system only': 'Somente sistema proposto, simulado ou offline',
+  'Recommended object outside video UGC scope': 'Objeto recomendado fora do recorte de vídeos UGC',
+  'Platform or distribution environment outside scope': 'Plataforma ou ambiente de distribuição fora do escopo',
+  'Political exposure outside scope': 'Exposição política fora do escopo',
+  'No eligible original empirical analysis': 'Sem análise empírica original elegível',
+  'Ineligible publication type or status': 'Tipo ou status editorial inelegível',
+  'Full-text language outside EN/PT/ES': 'Idioma do texto completo fora de EN/PT/ES',
+
   'Research plan': 'Plano de pesquisa',
   'Research planning': 'Planejamento da pesquisa',
   'Search & results': 'Busca e resultados',

@@ -13,7 +13,7 @@ from pathlib import Path
 from . import filters as keyword
 from .dedupe import classify
 from .errors import Conflict, CrivoError, NotFound
-from .plugins import Registry
+from .plugins import ARTICLE_TAGS, Registry
 from .search import SearchResult
 
 DOCUMENT_TYPES = {'.pdf': 'application/pdf', '.xml': 'application/xml', '.html': 'text/html', '.txt': 'text/plain'}
@@ -126,11 +126,20 @@ def validate_record(record):
         raise CrivoError('record.year must be text or integer')
 
 
+def validate_tags(data):
+    tags = data.get('tags', [])
+    if not isinstance(tags, list) or any(not isinstance(tag, str) or tag not in ARTICLE_TAGS for tag in tags):
+        raise CrivoError('Invalid article tags')
+    if len(tags) != len(set(tags)):
+        raise CrivoError('Article tags must be unique')
+
+
 def validate_annotation(data, method):
     if not isinstance(data, dict):
         raise CrivoError('annotation must be an object')
     if data.get('decision') not in method['decisions'] or data.get('stage') not in method['stages']:
         raise CrivoError('Invalid decision or stage')
+    validate_tags(data)
     required(data.get('reviewer'), 'reviewer')
     required(data.get('rationale'), 'rationale')
     if data.get('actor_type', 'human') not in ('human', 'agent'):
@@ -148,8 +157,10 @@ def validate_annotation(data, method):
 
 
 def validate_eligibility(data, method):
-    if not isinstance(data, dict) or data.get('decision') not in ('retain', 'exclude', 'uncertain'):
-        raise CrivoError('Choose retain, exclude or uncertain')
+    choices = method.get('eligibility_decisions', ['retain', 'exclude', 'uncertain'])
+    if not isinstance(data, dict) or data.get('decision') not in choices:
+        raise CrivoError('Choose ' + ', '.join(choices))
+    validate_tags(data)
     required(data.get('reviewer'), 'reviewer')
     required(data.get('rationale'), 'rationale')
     if data.get('actor_type', 'human') not in ('human', 'agent'):
