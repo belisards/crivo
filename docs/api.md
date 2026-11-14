@@ -129,6 +129,21 @@ the annotation transaction: a concurrent eligibility revision cannot silently
 allow stale coding. Excluded or uncertain papers cannot receive new full-text
 coding, but their prior coding remains available in history and exports.
 
+## Change suggestions
+
+`POST /api/runs/RUN/suggest` with `suggestion.kind = "change"` queues an agent's
+proposed category replacement; see [Working with AI agents](agents.md#change-suggestions).
+The stored suggestion adds `based_on` (the latest judgment ID of its target history)
+and `current` (the values being replaced). Records list suggestions with a
+`resolution` (null while waiting).
+
+`POST /api/runs/RUN/resolve` accepts `{suggestion_id, resolution}` where the
+resolution has `action` (`accept` or `reject`), `reviewer` and an optional `note`.
+Accepting appends a human judgment with `suggestion_id`, using the normal
+annotation or eligibility checks, and returns 409 if the record changed after the
+suggestion. A suggestion is resolved once. CLI: `crivo resolve RUN SUGGESTION file.json`.
+Hosted applications apply the authenticated reviewer through the annotation hook.
+
 ## Readable PDF text
 
 `GET /api/runs/RUN/documents/DOC/text` verifies the document belongs to the run

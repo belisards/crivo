@@ -10,6 +10,9 @@ that make its contributions visible and reversible.
 - Run named OpenAlex queries and import results (`crivo search`, `crivo import`).
 - Preview duplicates (`crivo dedupe`) and explain candidates.
 - Record **suggested** judgments as `actor_type: "agent"` with a rationale and quotes.
+- Queue **change suggestions**: proposed replacements of a judgment's categories
+  (decision, exclusion code, criterion checks) that a person accepts or rejects in
+  the *Suggestions* tab. See [Change suggestions](#change-suggestions).
 - Attach retrieved full texts (`crivo attach`) and summarise progress (`crivo records`).
 
 ## Rules Crivo enforces
@@ -45,5 +48,37 @@ that make its contributions visible and reversible.
 ```sh
 crivo annotate RUN RECORD judgment.json
 ```
+
+## Change suggestions
+
+A change suggestion asks a person to replace categories in the latest judgment of a
+record. It never changes anything by itself: the *Suggestions* tab shows one card at
+a time, and the reviewer swipes right (or presses →) to accept, left (←) to reject,
+or down (↓) to skip. Accepting saves a new human judgment that copies the latest one
+with the proposed values and names the suggestion; rejecting only records the answer.
+
+`target` is `annotation` (with a `stage`) or `eligibility`. `changes` may replace
+`decision`, `exclusion_code` and, for annotations, individual `checks`. Crivo records
+the values being replaced and the judgment the suggestion is based on. If the record
+receives a newer judgment first, the suggestion can only be rejected.
+
+```json
+[
+  {"record_id": "RECORD", "suggestion": {
+    "kind": "change", "target": "annotation", "stage": "title_abstract",
+    "changes": {"decision": "contexto", "checks": {"evidence": "fails"}},
+    "reviewer": "agent/claude-opus-5-5", "actor_type": "agent", "confidence": "high",
+    "rationale": "A narrative literature review with no original data.",
+    "quote": "This review synthesises 42 studies"
+  }}
+]
+```
+
+```sh
+crivo suggest-many RUN suggestions.json
+```
+
+A proposed exclusion must carry a valid code and a literal `quote` (or, for
+eligibility, a `location`), exactly as a direct judgment would.
 
 See the full [API reference](api.md).

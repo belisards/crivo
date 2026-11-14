@@ -63,6 +63,11 @@ MIGRATIONS = [
         record_id TEXT NOT NULL REFERENCES records(id), created TEXT NOT NULL, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS suggestions_record ON suggestions(record_id);
     """,
+    """
+    CREATE TABLE IF NOT EXISTS suggestion_reviews(id TEXT PRIMARY KEY,
+        suggestion_id TEXT NOT NULL REFERENCES suggestions(id), created TEXT NOT NULL, data TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS suggestion_reviews_suggestion ON suggestion_reviews(suggestion_id);
+    """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -140,6 +145,48 @@ def validate_annotation(data, method):
     for key, value in checks.items():
         if key not in method['fields'] or value not in ASSESSMENTS:
             raise CrivoError('Invalid criterion assessment')
+
+
+def validate_eligibility(data, method):
+    if not isinstance(data, dict) or data.get('decision') not in ('retain', 'exclude', 'uncertain'):
+        raise CrivoError('Choose retain, exclude or uncertain')
+    required(data.get('reviewer'), 'reviewer')
+    required(data.get('rationale'), 'rationale')
+    if data.get('actor_type', 'human') not in ('human', 'agent'):
+        raise CrivoError('actor_type must be human or agent')
+    for field in ('quote', 'location', 'notes'):
+        if field in data and not isinstance(data[field], str):
+            raise CrivoError(f'{field} must be text')
+    if data['decision'] == 'exclude':
+        if data.get('exclusion_code') not in method['exclusion_codes']:
+            raise CrivoError('Exclusion requires an active exclusion code')
+        if not (data.get('quote', '').strip() or data.get('location', '').strip()):
+            raise CrivoError('Exclusion requires a supporting quote or page / section reference')
+
+
+# What a change suggestion may replace, and which fields of the judgment it builds on carry over.
+CHANGE_FIELDS = {'annotation': ('decision', 'exclusion_code', 'checks'), 'eligibility': ('decision', 'exclusion_code')}
+CARRIED = {
+    'annotation': ('stage', 'decision', 'exclusion_code', 'quote', 'checks'),
+    'eligibility': ('decision', 'exclusion_code', 'quote', 'location'),
+}
+
+
+def proposal(suggestion, base):
+    """The judgment a change suggestion would produce from the latest judgment it targets."""
+    target, changes = suggestion['target'], suggestion['changes']
+    data = {key: base[key] for key in CARRIED[target] if key in base}
+    if target == 'annotation':
+        data['stage'] = suggestion['stage']
+        data['checks'] = {**data.get('checks', {}), **changes.get('checks', {})}
+    data.update({key: value for key, value in changes.items() if key != 'checks'})
+    if data.get('decision') not in ('excluir', 'exclude'):
+        data.pop('exclusion_code', None)
+    if 'decision' in changes or 'exclusion_code' in changes:
+        data.update({key: suggestion[key] for key in ('quote', 'location') if suggestion.get(key)})
+    if target == 'annotation':
+        data.pop('location', None)
+    return data
 
 
 def unpack(row, *json_fields):
@@ -314,8 +361,19 @@ class Store:
             in_run = 'SELECT id FROM records WHERE run_id=?'
             for review in db.execute(f'SELECT * FROM eligibility_reviews WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
                 eligibility[review['record_id']].append(unpack(review, 'data'))
+            resolutions = {
+                r['suggestion_id']: {'id': r['id'], 'created': r['created'], **json.loads(r['data'])}
+                for r in db.execute(
+                    f'SELECT v.* FROM suggestion_reviews v JOIN suggestions s ON v.suggestion_id=s.id '
+                    f'WHERE s.record_id IN ({in_run}) ORDER BY v.rowid',
+                    (rid,),
+                )
+            }
             for suggestion in db.execute(f'SELECT * FROM suggestions WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
-                suggestions[suggestion['record_id']].append(unpack(suggestion, 'data'))
+                item = unpack(suggestion, 'data')
+                if item['data'].get('kind') == 'change':
+                    item['resolution'] = resolutions.get(item['id'])
+                suggestions[suggestion['record_id']].append(item)
             for a in db.execute(f'SELECT * FROM annotations WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
                 annotations[a['record_id']].append(unpack(a, 'data'))
             for s in db.execute(
@@ -414,20 +472,7 @@ class Store:
         method = self.run(rid)['snapshot']['method_snapshot']
         if 'full_text' not in method['stages']:
             raise CrivoError('This method has no full-text stage')
-        if not isinstance(data, dict) or data.get('decision') not in ('retain', 'exclude', 'uncertain'):
-            raise CrivoError('Choose retain, exclude or uncertain')
-        required(data.get('reviewer'), 'reviewer')
-        required(data.get('rationale'), 'rationale')
-        if data.get('actor_type', 'human') not in ('human', 'agent'):
-            raise CrivoError('actor_type must be human or agent')
-        for field in ('quote', 'location', 'notes'):
-            if field in data and not isinstance(data[field], str):
-                raise CrivoError(f'{field} must be text')
-        if data['decision'] == 'exclude':
-            if data.get('exclusion_code') not in method['exclusion_codes']:
-                raise CrivoError('Exclusion requires an active exclusion code')
-            if not (data.get('quote', '').strip() or data.get('location', '').strip()):
-                raise CrivoError('Exclusion requires a supporting quote or page / section reference')
+        validate_eligibility(data, method)
         aid = uuid.uuid4().hex
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -445,6 +490,8 @@ class Store:
     def suggest(self, rid, record_id, data):
         """Append an agent's eligibility suggestion. It is advice beside the human history and never a decision."""
         method = self.run(rid)['snapshot']['method_snapshot']
+        if isinstance(data, dict) and data.get('kind') == 'change':
+            return self.suggest_change(rid, record_id, data, method)
         if not isinstance(data, dict) or data.get('decision') not in ('retain', 'exclude', 'uncertain'):
             raise CrivoError('Suggest retain, exclude or uncertain')
         if data.get('actor_type') != 'agent':
@@ -464,6 +511,102 @@ class Store:
             db.execute('INSERT INTO suggestions VALUES(?,?,?,?)', (sid, record_id, stamp(), encode(saved)))
             self.event(db, rid, 'suggestion', {'suggestion_id': sid, 'record_id': record_id, 'reviewer': data['reviewer']})
         return {'id': sid, **saved}
+
+    def latest_judgments(self, db, record_id, target, stage=None):
+        """Conflict token (latest judgment ID of the target history) and the latest judgment data it builds on."""
+        table = 'annotations' if target == 'annotation' else 'eligibility_reviews'
+        rows = db.execute(f'SELECT id, data FROM {table} WHERE record_id=? ORDER BY rowid', (record_id,)).fetchall()
+        history = [(row['id'], json.loads(row['data'])) for row in rows]
+        base = [data for _, data in history if target != 'annotation' or data.get('stage') == stage]
+        return (history[-1][0] if history else None), (base[-1] if base else {})
+
+    def suggest_change(self, rid, record_id, data, method):
+        """Queue an agent's proposed replacement of categories in the latest judgment. Only a person can apply it."""
+        if data.get('actor_type') != 'agent':
+            raise CrivoError('Suggestions come from agents: set actor_type to agent')
+        required(data.get('reviewer'), 'reviewer')
+        required(data.get('rationale'), 'rationale')
+        for field in ('quote', 'location', 'confidence'):
+            if field in data and not isinstance(data[field], str):
+                raise CrivoError(f'{field} must be text')
+        target, changes = data.get('target'), data.get('changes')
+        if target not in CHANGE_FIELDS:
+            raise CrivoError('target must be annotation or eligibility')
+        if target == 'annotation' and data.get('stage') not in method['stages']:
+            raise CrivoError('An annotation change needs a method stage')
+        if target == 'eligibility' and 'full_text' not in method['stages']:
+            raise CrivoError('This method has no full-text stage')
+        if not isinstance(changes, dict) or not changes or set(changes) - set(CHANGE_FIELDS[target]):
+            raise CrivoError(f'changes must replace some of: {", ".join(CHANGE_FIELDS[target])}')
+        if 'checks' in changes and (not isinstance(changes['checks'], dict) or not changes['checks']):
+            raise CrivoError('checks must be a non-empty object')
+        sid = uuid.uuid4().hex
+        with self.connect() as db:
+            if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
+                raise NotFound('Record not found in this run')
+            based_on, base = self.latest_judgments(db, record_id, target, data.get('stage'))
+            proposed = proposal(data, base)
+            checked = {**proposed, 'reviewer': 'check', 'rationale': 'check'}
+            if target == 'annotation':
+                validate_annotation(checked, method)
+            else:
+                validate_eligibility(checked, method)
+            current = {key: base.get(key) for key in changes if key != 'checks'}
+            if 'checks' in changes:
+                current['checks'] = {key: base.get('checks', {}).get(key) for key in changes['checks']}
+            if current == {key: changes[key] if key == 'checks' else proposed.get(key) for key in changes}:
+                raise CrivoError('This suggestion changes nothing')
+            saved = {**{key: value for key, value in data.items() if key != 'expected_previous'}, 'based_on': based_on, 'current': current}
+            db.execute('INSERT INTO suggestions VALUES(?,?,?,?)', (sid, record_id, stamp(), encode(saved)))
+            self.event(db, rid, 'suggestion', {'suggestion_id': sid, 'record_id': record_id, 'reviewer': data['reviewer']})
+        return {'id': sid, **saved}
+
+    def resolve_suggestion(self, rid, suggestion_id, data):
+        """A person accepts (saving a new judgment in their name) or rejects a change suggestion."""
+        if not isinstance(data, dict) or data.get('action') not in ('accept', 'reject'):
+            raise CrivoError('Choose accept or reject')
+        reviewer = required(data.get('reviewer'), 'reviewer')
+        if 'note' in data and not isinstance(data['note'], str):
+            raise CrivoError('note must be text')
+        with self.connect() as db:
+            row = db.execute(
+                'SELECT s.* FROM suggestions s JOIN records r ON s.record_id=r.id WHERE s.id=? AND r.run_id=?', (suggestion_id, rid)
+            ).fetchone()
+            if not row:
+                raise NotFound('Suggestion not found in this run')
+            if db.execute('SELECT 1 FROM suggestion_reviews WHERE suggestion_id=?', (suggestion_id,)).fetchone():
+                raise Conflict('This suggestion was already resolved')
+            suggestion = json.loads(row['data'])
+            if suggestion.get('kind') != 'change':
+                raise CrivoError('Only change suggestions are resolved here')
+            target, record_id = suggestion['target'], row['record_id']
+            based_on, base = self.latest_judgments(db, record_id, target, suggestion.get('stage'))
+            eligibility = self.latest_judgments(db, record_id, 'eligibility')[0]
+        judgment = None
+        if data['action'] == 'accept':
+            if based_on != suggestion['based_on']:
+                raise Conflict('This record changed after the suggestion was made; reject it or ask for a new one')
+            note = data.get('note', '').strip()
+            rationale = f'Accepted AI suggestion from {suggestion["reviewer"]}: {suggestion["rationale"]}' + (f' — {note}' if note else '')
+            extra = {key: value for key, value in data.items() if key not in ('action', 'note')}
+            proposed = {**proposal(suggestion, base), **extra, 'rationale': rationale, 'actor_type': 'human'}
+            proposed.update({'suggestion_id': suggestion_id, 'expected_previous': based_on})
+            if target == 'annotation':
+                if suggestion['stage'] == 'full_text':
+                    proposed['expected_eligibility'] = eligibility
+                judgment = self.annotate(rid, record_id, proposed)
+            else:
+                judgment = self.review_eligibility(rid, record_id, proposed)
+        review = {'action': data['action'], 'reviewer': reviewer, 'note': data.get('note', ''), 'judgment_id': judgment and judgment['id']}
+        review.update({key: value for key, value in data.items() if key not in review})
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if db.execute('SELECT 1 FROM suggestion_reviews WHERE suggestion_id=?', (suggestion_id,)).fetchone():
+                raise Conflict('This suggestion was already resolved')
+            rev_id = uuid.uuid4().hex
+            db.execute('INSERT INTO suggestion_reviews VALUES(?,?,?,?)', (rev_id, suggestion_id, stamp(), encode(review)))
+            self.event(db, rid, 'suggestion_resolved', {'suggestion_id': suggestion_id, 'record_id': record_id, **review})
+        return {'id': rev_id, 'suggestion_id': suggestion_id, **review}
 
     def annotate(self, rid, record_id, data):
         validate_annotation(data, self.run(rid)['snapshot']['method_snapshot'])

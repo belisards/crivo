@@ -29,12 +29,14 @@ STATIC_FILES = {
     '/search.css': 'search.css',
     '/explorer.js': 'explorer.js',
     '/explorer.css': 'explorer.css',
+    '/suggestions.js': 'suggestions.js',
+    '/suggestions.css': 'suggestions.css',
     '/i18n.js': 'i18n.js',
     '/logo.svg': 'logo.svg',
 }
 # Interface paths that load the single-page app, which then restores the section from the URL.
 SPA_ROUTE = re.compile(
-    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|search|protocol|duplicates|filters|import))?)/?'
+    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|suggestions|search|protocol|duplicates|filters|import))?)/?'
 )
 log = logging.getLogger('crivo.server')
 
@@ -188,6 +190,9 @@ def handler(store):
                     return self.reply(201, store.review_eligibility(rid, data['record_id'], review))
                 if operation == 'suggest':
                     return self.reply(201, store.suggest(rid, data['record_id'], self.suggestion_data(data['suggestion'])))
+                if operation == 'resolve':
+                    resolution = self.annotation_data(data['resolution'])
+                    return self.reply(201, store.resolve_suggestion(rid, data['suggestion_id'], resolution))
                 if operation == 'annotate':
                     annotation = self.annotation_data(data['annotation'])
                     return self.reply(201, store.annotate(rid, data['record_id'], annotation))

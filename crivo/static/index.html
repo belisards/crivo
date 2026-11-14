@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/protocol.css">
   <link rel="stylesheet" href="/search.css">
   <link rel="stylesheet" href="/explorer.css">
+  <link rel="stylesheet" href="/suggestions.css">
 </head>
 <body data-view="screen">
   <header class="appbar">
@@ -19,6 +20,7 @@
       <button data-view="overview">Overview</button>
       <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
       <button data-view="explorer">Explorer</button>
+      <button data-view="suggestions">Suggestions<span id="suggestionCount" class="step-count"></span></button>
       <details id="workspaceTools" class="workspace-tools">
         <summary>Tools</summary>
         <div class="tools-panel">
@@ -108,6 +110,22 @@
       <div id="explorerTable" class="table-wrap"></div>
     </section>
 
+    <section id="suggestions" class="view hidden" aria-label="Suggestions">
+      <div class="section-title"><h2>Suggestions</h2><span id="suggestionPosition" class="muted" aria-live="polite"></span></div>
+      <div id="swipeDeck" class="swipe-deck"></div>
+      <div id="swipeActions" class="swipe-actions hidden">
+        <button type="button" id="swipeReject" class="swipe-button reject" aria-label="Reject">✕</button>
+        <button type="button" id="swipeSkip" class="swipe-button skip" aria-label="Skip">↓</button>
+        <button type="button" id="swipeAccept" class="swipe-button accept" aria-label="Accept">✓</button>
+      </div>
+      <div class="swipe-options">
+        <label>Note (optional)<input id="swipeNote" maxlength="500"></label>
+        <details><summary>Reviewer</summary><label>Reviewer<input id="swipeReviewer"></label></details>
+        <p class="muted swipe-keys">Keys: → accept · ← reject · ↓ skip</p>
+      </div>
+      <div id="swipeHistory"></div>
+    </section>
+
     <section id="protocol" class="view hidden">
       <div class="collection-nav" aria-label="Research planning"><button class="active" data-collection-view="protocol" aria-current="page">Research plan</button><button class="outline" data-collection-view="search">Search & results</button></div>
       <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new project</button></div>
@@ -188,5 +206,6 @@
   <script src="/protocol.js"></script>
   <script src="/search.js"></script>
   <script src="/explorer.js"></script>
+  <script src="/suggestions.js"></script>
 </body>
 </html>
