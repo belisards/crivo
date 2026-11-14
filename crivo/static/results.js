@@ -13,14 +13,14 @@ window.ResultsUI = (() => {
   function cooccurrenceMap(items, definition, map) {
     const fields = (map.fields || []).map(id => definition.fields.find(field => field.id === id));
     if (fields.length < 2 || fields.some(field => !field || field.type === 'text')) return '';
-    const title = map.title || t('Co-occurrence map');
+    const title = t(map.title || 'Co-occurrence map');
     const values = (item, field) => {
       const answer = item.coding.data.values?.[field.id];
       const selected = field.type === 'multi' ? answer?.values || [] : answer?.value ? [answer.value] : [];
       return selected.filter(value => !['not_reported', 'unclear'].includes(value));
     };
     const columns = fields.map(field => field.values.map(([id, label]) => ({id, label, count: items.filter(item => values(item, field).includes(id)).length})).filter(node => node.count));
-    if (columns.some(column => !column.length)) return `<section class="results-map"><h3 data-no-translate>${esc(title)}</h3><p class="muted">${esc(t('Not enough coded dimensions to draw the map.'))}</p></section>`;
+    if (columns.some(column => !column.length)) return `<section class="results-map"><h3>${esc(title)}</h3><p class="muted">${esc(t('Not enough coded dimensions to draw the map.'))}</p></section>`;
     const rowHeight = 48, last = fields.length - 1;
     const height = Math.max(180, ...columns.map(column => column.length * rowHeight + 40));
     const width = Math.max(1100, 370 + last * 325);
@@ -40,7 +40,7 @@ window.ResultsUI = (() => {
     const nodes = columns.map((column, col) => column.map(node => `<g><rect x="${xs[col] - 7}" y="${node.y - 12}" width="14" height="24" rx="4"/><text x="${col === last ? xs[col] + 15 : xs[col] - 15}" y="${node.y + 4}" text-anchor="${col === last ? 'start' : 'end'}">${esc(node.label)} (${node.count})</text><title>${esc(node.label)}: ${node.count} ${esc(t('papers'))}</title></g>`).join('')).join('');
     const headings = fields.map((field, col) => `<text class="map-heading" x="${xs[col]}" y="18" text-anchor="middle">${esc(field.label)}</text>`).join('');
     const label = `${t('Co-occurrences between')} ${fields.map(field => field.label).join(' · ')}`;
-    return `<section class="results-map"><div class="results-card-head"><h3 data-no-translate>${esc(title)}</h3><span>${esc(t('Co-occurrence map'))}</span></div><p class="muted">${esc(t('Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.'))}</p><div class="results-map-scroll"><svg class="results-sankey" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">${headings}<g class="map-links">${paths.join('')}</g><g class="map-nodes">${nodes}</g></svg></div><details class="results-detail"><summary>${esc(t('View connections and counts'))}</summary><ul class="results-link-list">${linkRows.join('')}</ul></details></section>`;
+    return `<section class="results-map"><div class="results-card-head"><h3>${esc(title)}</h3><span>${esc(t('Co-occurrence map'))}</span></div><p class="muted">${esc(t('Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.'))}</p><div class="results-map-scroll"><svg class="results-sankey" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}">${headings}<g class="map-links">${paths.join('')}</g><g class="map-nodes">${nodes}</g></svg></div><details class="results-detail"><summary>${esc(t('View connections and counts'))}</summary><ul class="results-link-list">${linkRows.join('')}</ul></details></section>`;
   }
   function render() {
     if (section !== 'results') return;
