@@ -236,6 +236,53 @@ class Store:
             self.event(db, rid, 'import', {'import_id': iid, 'added': added, 'received': len(records)})
         return {'import_id': iid, 'added': added, 'received': len(records)}
 
+    def collection_imports(self, rid):
+        """Read collection history without loading records or exposing provider payloads."""
+        self.run(rid)
+        with self.connect() as db:
+            try:
+                rows = db.execute(
+                    'SELECT id,run_id,created,source,query,json_array_length(raw) AS received FROM imports WHERE run_id=? ORDER BY rowid',
+                    (rid,),
+                ).fetchall()
+            except sqlite3.OperationalError as exc:
+                if 'no such function: json_array_length' not in str(exc):
+                    raise
+                rows = [
+                    {**dict(row), 'received': len(json.loads(row['raw']))}
+                    for row in db.execute('SELECT id,run_id,created,source,query,raw FROM imports WHERE run_id=? ORDER BY rowid', (rid,))
+                ]
+                for row in rows:
+                    row.pop('raw')
+            added = {}
+            for event in db.execute("SELECT data FROM events WHERE run_id=? AND kind='import' ORDER BY id", (rid,)):
+                data = json.loads(event['data'])
+                if 'import_id' in data:
+                    added[data['import_id']] = data.get('added')
+            record_ids = defaultdict(dict)
+            for row in db.execute(
+                'SELECT p.import_id,p.record_id FROM provenance p JOIN imports i ON i.id=p.import_id '
+                'JOIN records r ON r.id=p.record_id WHERE i.run_id=? AND r.run_id=? ORDER BY i.rowid,p.position',
+                (rid, rid),
+            ):
+                record_ids[row['import_id']][row['record_id']] = None
+            search = {
+                row['import_id']: json.loads(row['provenance'])
+                for row in db.execute(
+                    'SELECT s.import_id,s.provenance FROM search_details s JOIN imports i ON i.id=s.import_id WHERE i.run_id=?', (rid,)
+                )
+            }
+        # Deliberately omit endpoints, parameters and arbitrary plugin metadata: the
+        # collection panel needs execution facts, not transport details or credentials.
+        search_fields = ('provider', 'query_name', 'started', 'finished', 'pages', 'reported_count', 'retrieved_count', 'complete')
+        result = []
+        for row in rows:
+            item = {**dict(row), 'added': added.get(row['id']), 'record_ids': list(record_ids[row['id']])}
+            if row['id'] in search:
+                item['search'] = {key: search[row['id']][key] for key in search_fields if key in search[row['id']]}
+            result.append(item)
+        return result
+
     def records(self, rid):
         self.run(rid)
         annotations, sources, documents, eligibility = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)

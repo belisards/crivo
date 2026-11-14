@@ -8,6 +8,10 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 ## [0.5.0] - Unreleased
 
 ### Changed
+- Replace the protocol's primary JSON editor with a structured form for the
+  question, scope, criteria and named search strategies, preserving custom
+  configuration fields. Connect the frozen research plan to search terms,
+  execution history and retrieved papers; show manual imports separately.
 - Reduce the workspace header to Overview, Review and a collapsible Tools menu.
   Keep preparation and export actions together, with full-text review steps in
   the review toolbar. Downstream applications can register their own UI routes.

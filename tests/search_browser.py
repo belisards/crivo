@@ -1,5 +1,6 @@
 """Search UI integration with fixture transport, never a live/paid API call."""
 
+import json
 import os
 import tempfile
 import threading
@@ -15,12 +16,17 @@ from crivo.server import handler
 
 with tempfile.TemporaryDirectory() as tmp:
     registry = Registry()
-    registry.search['openalex'] = OpenAlex(
-        fetch=lambda *_: {
-            'meta': {'count': 1, 'next_cursor': None},
-            'results': [{'id': 'https://openalex.org/W1', 'title': 'Fixture search result', 'publication_year': 2024}],
+    calls = []
+
+    def fetch(url, *_):
+        calls.append(url)
+        empty = 'zero-results' in url
+        return {
+            'meta': {'count': 0 if empty else 1, 'next_cursor': None},
+            'results': [] if empty else [{'id': 'https://openalex.org/W1', 'title': 'Fixture search result', 'publication_year': 2024}],
         }
-    )
+
+    registry.search['openalex'] = OpenAlex(fetch=fetch)
     store = Store(Path(tmp) / 'core.sqlite', registry)
     server = ThreadingHTTPServer(('127.0.0.1', 0), handler(store))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -37,22 +43,64 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#workspaceTools summary').click()
             page.locator('#newRun').click()
             page.locator('#runForm [name=name]').fill('OpenAlex UI fixture')
+            config = json.loads(page.locator('#config').input_value())
+            config['question'] = 'Exact research question stays unchanged'
+            config['queries'] = [
+                {'name': 'main', 'source': 'openalex', 'language': 'en', 'query': 'political exposure'},
+                {'name': 'empty', 'source': 'openalex', 'language': 'pt', 'query': 'zero-results'},
+                {'name': 'manual', 'source': 'external-source', 'language': 'en', 'query': 'offline strategy'},
+            ]
+            page.locator('#advancedConfig summary').click()
+            page.locator('#config').fill(json.dumps(config))
             page.get_by_role('button', name='Create run', exact=True).click()
             page.get_by_role('heading', name='OpenAlex UI fixture').wait_for()
             page.locator('#workspaceTools summary').click()
             page.locator('nav [data-view=search]').click()
+            assert page.locator('#searchContext').inner_text().find(config['question']) >= 0
+            assert page.locator('#searchQuery option').count() == 3
+            assert not calls
+            page.select_option('#searchQuery', 'manual')
+            assert not page.locator('#executeSearch').is_visible()
+            assert page.get_by_role('button', name='Import results', exact=True).is_visible()
+            assert not calls
+            page.select_option('#searchQuery', 'main')
             page.get_by_role('button', name='Run search & import').click()
             page.locator('#searchStatus').filter(has_text='1 records retrieved').wait_for()
             exported = store.export(store.runs()[0]['id'])
             assert len(exported['records']) == 1
             assert exported['imports'][0]['search']['complete']
             assert len(exported['imports'][0]['raw_pages']) == 1
+            page.locator('#searchResults').get_by_text('Fixture search result', exact=True).wait_for()
+            assert len(calls) == 1
+            page.select_option('#searchQuery', 'empty')
+            assert 'No executions for this strategy yet.' in page.locator('#searchHistory').inner_text()
+            assert len(calls) == 1
+            page.get_by_role('button', name='Run search & import').click()
+            page.locator('#searchStatus').filter(has_text='0 records retrieved').wait_for()
+            assert page.locator('#searchQuery').input_value() == 'empty'
+            assert 'No records were returned by this execution.' in page.locator('#searchResults').inner_text()
+            assert page.locator('#searchHistory [data-import-id]').count() == 1
+            assert len(calls) == 2
+            rid = store.runs()[0]['id']
+            store.import_records(rid, 'openalex', 'political exposure', [{'title': 'Unlinked manual fixture'}])
+            page.reload()
+            page.locator('#searchHistory').get_by_text('Other imports', exact=True).wait_for()
+            assert page.locator('#searchHistory > [data-import-id]').count() == 1
+            page.locator('#searchHistory summary').click()
+            page.locator('#searchHistory details [data-import-id]').click()
+            page.locator('#searchResults').get_by_text('Unlinked manual fixture', exact=True).wait_for()
+            page.get_by_role('button', name='Review paper', exact=True).click()
+            page.locator('#paper').get_by_text('Unlinked manual fixture', exact=True).first.wait_for()
+            page.locator('#workspaceTools summary').click()
+            page.locator('nav [data-view=search]').click()
             assert page.get_by_text('People & invitations', exact=True).count() == 0
             page.get_by_role('button', name='Português', exact=True).click()
-            page.get_by_role('heading', name='Buscar no OpenAlex', exact=True).wait_for()
+            page.get_by_role('heading', name='Plano de pesquisa', exact=True).wait_for()
+            assert config['question'] in page.locator('#searchContext').inner_text()
             for width in (1440, 768, 390):
                 page.set_viewport_size({'width': width, 'height': 1000})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                page.screenshot(path=f'/tmp/crivo-search-{width}.png', full_page=True)
             assert not errors, errors
             browser.close()
         with store.connect() as db:

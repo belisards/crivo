@@ -22,6 +22,7 @@ Cross-origin requests and unexpected `Host` headers are rejected. Errors return
 | POST | /api/runs | `{name, config}` → run |
 | GET | /api/runs/RUN/records | records, provenance and history |
 | POST | /api/runs/RUN/import | `{source, query, records: [...]}` → counts |
+| GET | /api/runs/RUN/imports | Collection history: import IDs, source, exact query, timestamp, received/added counts, record IDs and safe search execution metadata |
 | GET | /api/runs/RUN/dedupe | exact matches and candidates preview |
 | POST | /api/runs/RUN/dedupe | `{}` → apply exact links |
 | POST | /api/runs/RUN/restore | `{record_id}` → remove duplicate link |
@@ -43,6 +44,11 @@ Config requires string `version`, `question`, nonempty `criteria` object and
 languages and date limits are retained. Method defaults to `scoping`.
 Optional `active_stage` (one of the method stages) makes the interface show
 and filter decisions for that stage, e.g. `full_text` for a second-phase run.
+
+Collection history is read-only and scoped to the requested run. Successful
+empty searches remain visible. `added` is null for legacy imports without a
+recorded count. Raw payloads, raw pages and transport parameters remain in the
+full export rather than the lightweight history response.
 
 Annotation requires stage, decision, reviewer and rationale. `expected_previous`
 is null on first write, otherwise the latest annotation ID. `actor_type` is

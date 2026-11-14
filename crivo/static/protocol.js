@@ -1,0 +1,192 @@
+/* Structured editing is a projection of the complete protocol, never a replacement. */
+window.PROTOCOL_PT = {
+  'Search filter': 'Filtro de busca', 'Sort order': 'Ordenação', 'Maximum records': 'Máximo de registros', 'Maximum pages': 'Máximo de páginas', 'Records per page': 'Registros por página', 'Collection options': 'Opções de coleta', 'Strategy names must be unique and nonempty.': 'Os nomes das estratégias devem ser únicos e não vazios.',
+  'Title and abstract': 'Título e resumo', 'Full text': 'Texto completo',
+  'Protocol version': 'Versão do protocolo', 'Research question': 'Pergunta de pesquisa',
+  'Scope (PCC)': 'Escopo (PCC)', 'Population': 'População', 'Concept': 'Conceito', 'Context': 'Contexto',
+  'Review stage': 'Etapa da revisão', 'Method default': 'Padrão do método',
+  'Eligibility criteria': 'Critérios de elegibilidade', 'Criterion name': 'Nome do critério',
+  'Criterion value': 'Valor do critério', 'Add criterion': 'Adicionar critério', 'Remove criterion': 'Remover critério',
+  'Search strategies': 'Estratégias de busca', 'Strategy name': 'Nome da estratégia',
+  'Source': 'Fonte', 'Language': 'Idioma', 'Exact search terms': 'Termos exatos da busca',
+  'Parameters (JSON)': 'Parâmetros (JSON)', 'Add strategy': 'Adicionar estratégia', 'Remove strategy': 'Remover estratégia',
+  'Use this strategy': 'Usar esta estratégia', 'No search strategies defined.': 'Nenhuma estratégia de busca definida.',
+  'No criteria defined.': 'Nenhum critério definido.', 'Not specified': 'Não informado',
+  'Fix the advanced JSON before editing the form.': 'Corrija o JSON avançado antes de editar o formulário.',
+  'Enter valid JSON.': 'Insira um JSON válido.', 'Enter a JSON object.': 'Insira um objeto JSON.',
+  'Criterion names must be unique and nonempty.': 'Os nomes dos critérios devem ser únicos e não vazios.',
+  'Discard this protocol draft?': 'Descartar este rascunho de protocolo?',
+  'Search terms are kept exactly as entered. Check the syntax required by your source.': 'Os termos são preservados exatamente como digitados. Confira a sintaxe exigida pela fonte.',
+  'Nested values use JSON to preserve their structure.': 'Valores aninhados usam JSON para preservar sua estrutura.',
+  'Review this strategy before collecting records.': 'Confira esta estratégia antes de coletar registros.'
+};
+window.ProtocolUI = (() => {
+  let draft = {}, mounted = false, baseline = '', lastJSON = '';
+  const $p = selector => document.querySelector(selector);
+  const clone = value => structuredClone(value);
+  const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const tr = value => typeof translateText === 'function' ? translateText(value) : value;
+  const pretty = value => typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  const field = (label, value, key, multiline = false) => `<label><span>${esc(label)}</span>${multiline ? `<textarea rows="3" data-field="${esc(key)}" data-no-translate>${esc(value ?? '')}</textarea>` : `<input data-field="${esc(key)}" value="${esc(value ?? '')}" data-no-translate>`}</label>`;
+  function error(message = '') {
+    $p('#protocolError').textContent = tr(message);
+    $p('#config').setCustomValidity(tr(message));
+    $p('#protocolEditorFields').disabled = !!message;
+  }
+  function publish() {
+    lastJSON = JSON.stringify(draft, null, 2);
+    $p('#config').value = lastJSON;
+    error();
+  }
+  function parseAdvanced() {
+    try {
+      const value = JSON.parse($p('#config').value);
+      if (!object(value)) throw Error('Enter a JSON object.');
+      draft = value;
+      lastJSON = $p('#config').value;
+      error();
+      return true;
+    } catch {
+      error('Fix the advanced JSON before editing the form.');
+      return false;
+    }
+  }
+  function setJSON(input, apply, emptyRemoves = false) {
+    try {
+      if (emptyRemoves && !input.value.trim()) apply(undefined);
+      else apply(JSON.parse(input.value));
+      input.setCustomValidity('');
+      publish();
+    } catch {
+      input.setCustomValidity(tr('Enter valid JSON.'));
+    }
+  }
+  function validFields() {
+    const invalid = $p('#protocolEditorFields').querySelector(':invalid');
+    if (invalid) { invalid.reportValidity(); return false; }
+    return true;
+  }
+  function edit() {
+    const stages = typeof methods === 'undefined' ? [] : (methods.find(m => m.id === $p('#methodSelect').value)?.stages || []);
+    const stageOptions = [...new Set([...stages, ...(draft.active_stage ? [draft.active_stage] : [])])];
+    const pcc = object(draft.pcc) ? draft.pcc : {};
+    $p('#protocolEditorFields').innerHTML = `<div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}
+      <label><span>Review stage</span><select data-field="active_stage"><option value="">Method default</option>${stageOptions.map(s => `<option value="${esc(s)}" ${s === draft.active_stage ? 'selected' : ''}>${esc(({title_abstract: 'Title and abstract', full_text: 'Full text'})[s] || s)}</option>`).join('')}</select></label></div>
+      ${field('Research question', draft.question, 'question', true)}
+      <section><h3>Scope (PCC)</h3><div class="protocol-form-grid">${['population', 'concept', 'context'].map(key => field(key[0].toUpperCase() + key.slice(1), pretty(pcc[key]) ?? '', `pcc.${key}`, true)).join('')}</div></section>
+      <section><h3>Eligibility criteria</h3><p class="muted">Nested values use JSON to preserve their structure.</p><div id="protocolCriteria"></div><button type="button" id="addCriterion" class="outline">Add criterion</button></section>
+      <section><h3>Search strategies</h3><p class="muted">Search terms are kept exactly as entered. Check the syntax required by your source.</p><div id="protocolQueries"></div><button type="button" id="addStrategy" class="outline">Add strategy</button></section>`;
+    $p('#protocolEditorFields').querySelectorAll('[data-field]').forEach(input => input.addEventListener('input', () => {
+      const key = input.dataset.field;
+      if (key.startsWith('pcc.')) {
+        if (!object(draft.pcc)) draft.pcc = {};
+        draft.pcc[key.slice(4)] = input.value;
+      } else if (key === 'active_stage' && !input.value) delete draft.active_stage;
+      else draft[key] = input.value;
+      publish();
+    }));
+    renderCriteria(); renderQueries();
+    $p('#addCriterion').onclick = () => {
+      if (!validFields()) return;
+      if (!object(draft.criteria)) draft.criteria = {};
+      let key = 'criterion', n = 1;
+      while (Object.hasOwn(draft.criteria, key)) key = `criterion_${++n}`;
+      draft.criteria[key] = ''; publish(); renderCriteria();
+    };
+    $p('#addStrategy').onclick = () => {
+      if (!validFields()) return;
+      if (!Array.isArray(draft.queries)) draft.queries = [];
+      let name = 'strategy', n = 1;
+      while (draft.queries.some(q => q.name === name)) name = `strategy_${++n}`;
+      draft.queries.push({name, source: 'openalex', language: 'en', query: ''}); publish(); renderQueries();
+    };
+  }
+  function renderCriteria() {
+    const entries = Object.entries(object(draft.criteria) ? draft.criteria : {});
+    $p('#protocolCriteria').innerHTML = entries.map(([key, value], i) => `<div class="protocol-criterion" data-criterion="${i}">${field('Criterion name', key, 'key')}${field('Criterion value', pretty(value), 'value', true)}<button type="button" class="outline remove-criterion">Remove criterion</button></div>`).join('');
+    $p('#protocolCriteria').querySelectorAll('[data-criterion]').forEach((row, i) => {
+      let key = entries[i][0];
+      const structured = typeof entries[i][1] !== 'string';
+      const name = row.querySelector('[data-field=key]');
+      name.oninput = () => {
+        const next = name.value;
+        if (!next.trim() || (next !== key && Object.hasOwn(draft.criteria, next))) { name.setCustomValidity(tr('Criterion names must be unique and nonempty.')); return; }
+        name.setCustomValidity('');
+        draft.criteria = Object.fromEntries(Object.entries(draft.criteria).map(([k, v]) => [k === key ? next : k, v]));
+        key = next; publish();
+      };
+      const value = row.querySelector('[data-field=value]');
+      value.oninput = () => structured ? setJSON(value, parsed => { draft.criteria[key] = parsed; }) : (draft.criteria[key] = value.value, publish());
+      row.querySelector('button').onclick = () => { if (!validFields()) return; delete draft.criteria[key]; publish(); renderCriteria(); };
+    });
+  }
+  function optionsMarkup(query) {
+    if (query.parameters !== undefined && !object(query.parameters)) return '';
+    const parameters = query.parameters || {};
+    const fields = [['filter', 'Search filter'], ['sort', 'Sort order'], ['max_results', 'Maximum records'], ['max_pages', 'Maximum pages'], ['per_page', 'Records per page']];
+    return `<details class="collection-options ${query.source === 'openalex' ? '' : 'hidden'}"><summary>Collection options</summary><div class="protocol-form-grid">${fields.map(([key, label]) => `<label><span>${label}</span><input data-parameter="${key}" data-no-translate ${key.startsWith('max_') || key === 'per_page' ? 'type="number" min="1" step="1"' : ''} value="${esc(parameters[key] ?? '')}"></label>`).join('')}</div></details>`;
+  }
+  function renderQueries() {
+    const queries = Array.isArray(draft.queries) ? draft.queries : [];
+    $p('#protocolQueries').innerHTML = queries.map((query, i) => `<section class="protocol-query" data-query="${i}"><div class="protocol-form-grid">${field('Strategy name', query.name, 'name')}${field('Source', query.source, 'source')}${field('Language', query.language, 'language')}</div>${field('Exact search terms', query.query, 'query', true)}${optionsMarkup(query)}<details><summary>Parameters (JSON)</summary>${field('Parameters (JSON)', query.parameters === undefined ? '' : JSON.stringify(query.parameters, null, 2), 'parameters', true)}</details><button type="button" class="outline remove-strategy">Remove strategy</button></section>`).join('');
+    $p('#protocolQueries').querySelectorAll('[data-query]').forEach((row, i) => {
+      row.querySelectorAll('[data-field]').forEach(input => input.oninput = () => {
+        const key = input.dataset.field;
+        if (key === 'parameters') setJSON(input, value => {
+          if (value === undefined) delete queries[i].parameters; else queries[i].parameters = value;
+          row.querySelectorAll('[data-parameter]').forEach(control => { control.value = object(value) ? value[control.dataset.parameter] ?? '' : ''; control.disabled = value !== undefined && !object(value); });
+        }, true);
+        else {
+          if (key === 'name') {
+            const duplicate = !input.value.trim() || queries.some((q, n) => n !== i && q.name === input.value);
+            input.setCustomValidity(duplicate ? tr('Strategy names must be unique and nonempty.') : '');
+            if (duplicate) return;
+          }
+          queries[i][key] = input.value; publish();
+        }
+      });
+      row.querySelector('[data-field=source]').addEventListener('input', event => { row.querySelector('.collection-options')?.classList.toggle('hidden', event.target.value !== 'openalex'); });
+      row.querySelectorAll('[data-parameter]').forEach(input => input.oninput = () => {
+        const advanced = row.querySelector('[data-field=parameters]');
+        if (!advanced.checkValidity()) {
+          input.value = queries[i].parameters?.[input.dataset.parameter] ?? '';
+          advanced.reportValidity(); return;
+        }
+        if (!input.checkValidity()) return;
+        const key = input.dataset.parameter;
+        if (!object(queries[i].parameters)) queries[i].parameters = {};
+        if (!input.value) delete queries[i].parameters[key];
+        else queries[i].parameters[key] = input.type === 'number' ? Number(input.value) : input.value;
+        row.querySelector('[data-field=parameters]').value = JSON.stringify(queries[i].parameters, null, 2);
+        publish();
+      });
+      row.querySelector('button').onclick = () => { if (!validFields()) return; queries.splice(i, 1); publish(); renderQueries(); };
+    });
+  }
+  function fingerprint() { return JSON.stringify([...$p('#runForm').querySelectorAll('input,textarea,select')].map(input => input.value)); }
+  function mount() {
+    if (mounted) return;
+    mounted = true;
+    if (typeof PT !== 'undefined') Object.assign(PT, window.PROTOCOL_PT);
+    let root = $p('#protocolEditor');
+    if (!root) { root = document.createElement('div'); root.id = 'protocolEditor'; $p('#config').closest('label').before(root); }
+    root.innerHTML = '<p id="protocolError" class="error" role="alert"></p><fieldset id="protocolEditorFields"></fieldset>';
+    $p('#config').addEventListener('input', () => { if (parseAdvanced()) { if (draft.method) $p('#methodSelect').value = draft.method; edit(); } });
+    $p('#methodSelect').addEventListener('change', () => { if (!validFields()) { $p('#methodSelect').value = draft.method || 'scoping'; return; } if (parseAdvanced()) { draft.method = $p('#methodSelect').value; publish(); edit(); } });
+  }
+  function open(config) { mount(); draft = clone(config); publish(); edit(); baseline = fingerprint(); }
+  function read() {
+    if ($p('#config').value !== lastJSON && parseAdvanced()) edit();
+    if (!$p('#runForm').checkValidity()) throw Error(tr($p('#config').validationMessage || 'Enter valid JSON.'));
+    return clone(draft);
+  }
+  function render() {
+    const root = $p('#protocolSummary');
+    if (!root || typeof current === 'undefined' || !current) return;
+    const config = current.snapshot;
+    const pairs = values => Object.entries(object(values) ? values : {}).map(([key, value]) => `<div class="protocol-fact"><dt data-no-translate>${esc(key)}</dt><dd data-no-translate>${esc(pretty(value))}</dd></div>`).join('');
+    root.innerHTML = `<div class="protocol-question"><span class="eyebrow">Research question</span><h3 data-no-translate>${esc(config.question || '')}</h3><p><span>Protocol version</span> <strong data-no-translate>${esc(config.version || '')}</strong></p></div><div class="protocol-summary-grid"><section class="panel"><h3>Scope (PCC)</h3><dl>${pairs(config.pcc) || '<p>Not specified</p>'}</dl></section><section class="panel"><h3>Eligibility criteria</h3><dl>${pairs(config.criteria) || '<p>No criteria defined.</p>'}</dl></section></div><h3>Search strategies</h3><div class="protocol-strategies">${(config.queries || []).map((query, i) => `<article class="panel strategy-card"><h4 data-no-translate>${esc(query.name)}</h4><p data-no-translate>${esc(query.source)}${query.language ? ` · ${esc(query.language)}` : ''}</p><pre class="strategy-terms" data-no-translate>${esc(query.query)}</pre>${query.parameters === undefined ? '' : `<details><summary>Parameters (JSON)</summary><pre data-no-translate>${esc(JSON.stringify(query.parameters, null, 2))}</pre></details>`}<button type="button" class="outline" data-open-strategy="${i}">Use this strategy</button></article>`).join('') || '<p>No search strategies defined.</p>'}</div>`;
+    root.querySelectorAll('[data-open-strategy]').forEach(button => button.onclick = () => window.openSearchStrategy?.(config.queries[Number(button.dataset.openStrategy)].name));
+  }
+  return {mount, open, read, render, isDirty: () => mounted && fingerprint() !== baseline, mayClose: () => !mounted || fingerprint() === baseline || confirm(tr('Discard this protocol draft?'))};
+})();

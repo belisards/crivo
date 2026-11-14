@@ -23,6 +23,10 @@ STATIC_FILES = {
     '/app/': 'index.html',
     '/app.js': 'app.js',
     '/style.css': 'style.css',
+    '/protocol.js': 'protocol.js',
+    '/protocol.css': 'protocol.css',
+    '/search.js': 'search.js',
+    '/search.css': 'search.css',
     '/i18n.js': 'i18n.js',
     '/logo.svg': 'logo.svg',
 }
@@ -144,7 +148,13 @@ def handler(store):
                 return self.reply(200, content, kind, {'Content-Disposition': disposition})
             if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                 rid, operation = parts[2:]
-                routes = {'records': store.records, 'export': store.export, 'dedupe': store.deduplicate, 'filters': store.filters}
+                routes = {
+                    'records': store.records,
+                    'imports': store.collection_imports,
+                    'export': store.export,
+                    'dedupe': store.deduplicate,
+                    'filters': store.filters,
+                }
                 if operation in routes:
                     return self.reply(200, routes[operation](rid))
             raise HTTPError(404, 'Not found')

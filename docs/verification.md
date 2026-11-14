@@ -9,6 +9,12 @@ What the automated checks guarantee, and how to run them.
 | Browser | `tests/browser_smoke.py`, `tests/search_browser.py`, `tests/fulltext_browser.py`, `tests/filters_browser.py`, `tests/focus_browser.py`, `tests/eligibility_browser.py`, `tests/mobile_reader_browser.py`, `tests/routing_browser.py` | Create, import, screen, revise, dedupe and restore; named OpenAlex query; full-text stage counters, documents, filters, keyboard navigation; keyword filter preview, apply, hidden queue and switch-off; mobile read/decide controls, safe PDF text rendering and document switching, eligibility choices and shortcuts, coding gate, focus mode for both review stages, inline PDFs, unsaved navigation and failed-save protection, bilingual UI, deep links, back/forward with the unsaved-changes guard and next-unreviewed navigation, no JS errors, responsive layout |
 | Package | `python -m build && twine check dist/*` | The wheel installs and ships its static assets |
 
+Protocol and collection browser checks (`tests/protocol_browser.py`,
+`tests/search_browser.py`, `tests/protocol_search_navigation_browser.py`) cover
+form/JSON round trips, custom fields, frozen-run preservation, search execution
+provenance, zero-result searches, delayed responses during run switches, and
+responsive layouts. All search transports in these checks use synthetic fixtures.
+
 CI runs one Linux job with Python 3.13: lint, formatting, the unit suite and CLI
 smoke checks. Browser and package checks are available locally when relevant to a
 change. Releases are manual; Dependabot checks GitHub Actions updates monthly.

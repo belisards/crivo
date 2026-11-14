@@ -2,6 +2,16 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Research plan': 'Plano de pesquisa',
+  'Research planning': 'Planejamento da pesquisa',
+  'Search & results': 'Busca e resultados',
+  'Search strategy': 'Estratégia de busca',
+  '← Search strategies & results': '← Estratégias de busca e resultados',
+  'Advanced JSON configuration': 'Configuração JSON avançada',
+  'Technical snapshot & hash': 'Registro técnico e hash',
+  'This plan is frozen for the current run. Use the form to revise it in a new run, keeping the original decisions.': 'Este plano está congelado para a rodada atual. Use o formulário para revisá-lo em uma nova rodada, mantendo as decisões originais.',
+  'Follow each search strategy from the research question to the papers it retrieved.': 'Acompanhe cada estratégia de busca, da pergunta de pesquisa aos artigos encontrados.',
+  'Choose an OpenAlex strategy to run a search.': 'Escolha uma estratégia OpenAlex para executar a busca.',
   'Workspace navigation': 'Navegação do espaço de trabalho',
   'Review': 'Revisar',
   'Tools': 'Ferramentas',

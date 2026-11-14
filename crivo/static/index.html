@@ -6,6 +6,8 @@
   <title>Crivo · Literature workspace</title>
   <link rel="icon" href="/logo.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/protocol.css">
+  <link rel="stylesheet" href="/search.css">
 </head>
 <body data-view="screen">
   <header class="appbar">
@@ -19,8 +21,8 @@
         <summary>Tools</summary>
         <div class="tools-panel">
           <span class="tools-heading">Prepare your review</span>
-          <button data-view="protocol" data-flow="protocol">Protocol</button>
-          <button data-view="search">Search</button>
+          <button data-view="protocol" data-flow="protocol">Research plan</button>
+          <button data-view="search">Search & results</button>
           <button data-view="import">Import<span class="step-count"></span></button>
           <button data-view="duplicates" data-flow="dedupe">Deduplicate<span class="step-count"></span></button>
           <button data-view="filters" data-flow="filter">Filters<span class="step-count"></span></button>
@@ -98,10 +100,11 @@
     </section>
 
     <section id="protocol" class="view hidden">
-      <div class="step-banner" data-banner="protocol"></div>
-      <div class="section-title"><h2>Protocol & queries</h2><button id="forkRun">Revise as a new run</button></div>
-      <p>This snapshot is frozen. Revise the version and create a new named run to change criteria or queries.</p>
-      <pre id="snapshot"></pre>
+      <div class="collection-nav" aria-label="Research planning"><button class="active" data-collection-view="protocol" aria-current="page">Research plan</button><button class="outline" data-collection-view="search">Search & results</button></div>
+      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new run</button></div>
+      <p class="muted">This plan is frozen for the current run. Use the form to revise it in a new run, keeping the original decisions.</p>
+      <div id="protocolSummary"></div>
+      <details class="protocol-advanced"><summary>Technical snapshot & hash</summary><pre id="snapshot"></pre></details>
     </section>
 
     <section id="duplicates" class="view hidden">
@@ -135,6 +138,7 @@
 
     <section id="import" class="view hidden">
       <div class="step-banner" data-banner="collect"></div>
+      <button class="outline" data-collection-view="search">← Search strategies & results</button>
       <h2>Import records</h2>
       <p>Import a JSON array. Required: title. Optional: abstract, authors (text), year, DOI, URL and any additional metadata. Original input is preserved.</p>
       <form id="importForm">
@@ -146,16 +150,18 @@
     </section>
 
     <section id="search" class="view hidden">
-      <div class="step-banner" data-banner="collect"></div>
-      <h2>Search OpenAlex</h2>
-      <p>Execute a named query from this run’s frozen protocol. Results, raw responses and search provenance are saved locally.</p>
-      <p>For pagination, set OPENALEX_API_KEY in the environment before starting Crivo. Never put an API key in the protocol.</p>
+      <div class="collection-nav" aria-label="Research planning"><button class="outline" data-collection-view="protocol">Research plan</button><button class="active" data-collection-view="search" aria-current="page">Search & results</button></div>
+      <h2>Search & results</h2>
+      <p class="muted">Follow each search strategy from the research question to the papers it retrieved.</p>
+      <div id="searchContext"></div>
       <form id="searchForm">
-        <label>Named query<select id="searchQuery" required></select></label>
-        <pre id="searchParameters"></pre>
+        <label>Search strategy<select id="searchQuery" required></select></label>
+        <div id="searchParameters"></div>
         <button id="executeSearch">Run search & import</button>
       </form>
       <p id="searchStatus" role="status"></p>
+      <div id="searchHistory"></div>
+      <div id="searchResults"></div>
     </section>
   </main>
   <footer class="app-footer muted"><span class="local">● &nbsp; Local workspace</span> · Crivo core <span id="version" data-no-translate></span><span class="key-hint"> · <kbd>j</kbd>/<kbd>k</kbd> to move</span></footer>
@@ -166,13 +172,16 @@
       <div class="section-title"><h2>Create a named run</h2><button type="button" id="closeDialog" class="outline">Close</button></div>
       <label>Run name<input name="name" required placeholder="e.g. Pilot · November 2026"></label>
       <label>Review method<select id="methodSelect"></select></label>
-      <label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false" required></textarea></label>
+      <div id="protocolEditor"></div>
+      <details id="advancedConfig" class="protocol-advanced"><summary>Advanced JSON configuration</summary><label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false"></textarea></label></details>
       <p class="muted">Each run freezes criteria, queries and the selected method. Records are imported separately.</p>
-      <button>Create run</button>
+      <button id="createRunButton">Create run</button>
     </form>
   </dialog>
 
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
+  <script src="/protocol.js"></script>
+  <script src="/search.js"></script>
 </body>
 </html>

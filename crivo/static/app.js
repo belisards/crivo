@@ -10,6 +10,10 @@ let current = null;
 let records = [];
 let selected = null;
 let keywordFilters = [];
+let collectionImports = [];
+let searchBusy = false;
+let refreshVersion = 0;
+let creatingRun = false;
 let pendingFilter = null;
 let dirty = false;
 let saving = false;
@@ -207,6 +211,7 @@ function parseRoute(path) {
 }
 
 function resetRunState() {
+  window.SearchUI?.reset();
   reviewStep = 'eligibility';
   selected = null;
   pendingFilter = null;
@@ -348,19 +353,23 @@ function matchesFilter(record, filter) {
 // ---- Rendering --------------------------------------------------------------
 
 async function refresh(runId = current?.id) {
-  runs = await api('runs');
+  const requestVersion = ++refreshVersion;
+  const nextRuns = await api('runs');
+  const nextRun = nextRuns.find(r => r.id === runId) || nextRuns[0] || null;
+  const data = nextRun ? await Promise.all([
+    api(`runs/${nextRun.id}/records`), api(`runs/${nextRun.id}/filters`), api(`runs/${nextRun.id}/imports`),
+  ]) : [[], [], []];
+  if (requestVersion !== refreshVersion) return;
+  runs = nextRuns;
+  current = nextRun;
+  [records, keywordFilters, collectionImports] = data;
   $('#runs').innerHTML = runs.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
-  current = runs.find(r => r.id === runId) || runs[0] || null;
-  if (current) {
-    $('#runs').value = current.id;
-    [records, keywordFilters] = await Promise.all([api(`runs/${current.id}/records`), api(`runs/${current.id}/filters`)]);
-  } else {
-    records = [];
-  }
+  if (current) $('#runs').value = current.id;
   render();
 }
 
 function render() {
+  window.ProtocolUI?.render();
   renderSearch();
   renderFlow();
   if (!current) return;
@@ -441,15 +450,15 @@ function pipeline() {
   const active = unique.filter(r => !r.filtered_out);
   const linked = records.length - unique.length;
   const hidden = unique.length - active.length;
-  const imports = new Set(records.flatMap(r => r.sources.map(s => s.id))).size;
+  const imports = collectionImports.length;
   const filtersOn = keywordFilters.filter(f => f.active).length;
   const has = records.length > 0;
   const snapshot = current.snapshot;
   const steps = [
-    {id: 'protocol', view: 'protocol', title: 'Protocol', status: 'done', number: 'v' + snapshot.version,
+    {id: 'protocol', view: 'protocol', title: 'Research plan', status: 'done', number: 'v' + snapshot.version,
       detail: `${Object.keys(snapshot.criteria || {}).length} criteria · ${plural(snapshot.queries?.length || 0, 'query', 'queries')} · frozen`,
       about: 'Question, criteria and queries, frozen for this run.'},
-    {id: 'collect', view: has ? 'import' : (snapshot.queries?.some(q => q.source === 'openalex') ? 'search' : 'import'), title: 'Collect records',
+    {id: 'collect', view: 'search', title: 'Search & results',
       status: has ? 'done' : 'next', number: records.length, unit: 'records',
       detail: has ? plural(imports, 'import', 'imports') + ' with provenance' : 'Search OpenAlex or import a JSON file',
       about: 'Search a source or import an export. Every source record is kept.'},
@@ -980,26 +989,41 @@ function filterDefinition(form) {
 }
 
 function renderSearch() {
-  const queries = current?.snapshot.queries.filter(q => q.source === 'openalex') || [];
-  $('#searchQuery').innerHTML = queries.map(q => `<option value="${esc(q.name)}">${esc(q.name)}</option>`).join('');
-  $('#executeSearch').disabled = !queries.length;
-  showSearchParameters();
+  window.SearchUI?.render();
 }
 
 function showSearchParameters() {
-  const query = current?.snapshot.queries.find(q => q.name === $('#searchQuery').value);
-  $('#searchParameters').textContent = query
-    ? JSON.stringify(query, null, 2)
-    : 'Add an OpenAlex query by creating a new run or revising this run.';
+  window.SearchUI?.selection();
 }
+
+window.openSearchStrategy = name => {
+  view('search');
+  if (section !== 'search') return;
+  if (name) $('#searchQuery').value = name;
+  showSearchParameters();
+};
+
+window.openCollectedRecord = id => {
+  const original = records.find(r => r.id === id);
+  const record = original?.duplicate_of ? records.find(r => r.id === original.duplicate_of) : original;
+  if (!record || !mayLeave()) return;
+  dirty = false;
+  reviewStep = 'eligibility';
+  setQueueFilters('', record.filtered_out ? 'filtered' : 'all');
+  showView('screen');
+  selected = record.id;
+  pushNext = true;
+  render();
+  if (phoneLayout()) toggleSidebar(true);
+};
 
 // ---- Runs, import, deduplication and search ---------------------------------
 
 function openRun(config = template) {
   if (!mayLeave()) return;
   if (dirty) { dirty = false; renderPaper(); }
-  $('#config').value = JSON.stringify(config, null, 2);
   $('#methodSelect').value = config.method || 'scoping';
+  window.ProtocolUI.open(config);
   $('#runDialog').showModal();
 }
 
@@ -1015,20 +1039,33 @@ $('#forkRun').onclick = () => {
   config.version += '-revision';
   openRun(config);
 };
-$('#closeDialog').onclick = () => $('#runDialog').close();
+$('#closeDialog').onclick = () => { if (!creatingRun && window.ProtocolUI.mayClose()) $('#runDialog').close(); };
+$('#runDialog').addEventListener('cancel', event => { if (creatingRun || !window.ProtocolUI.mayClose()) event.preventDefault(); });
 
 $('#runForm').onsubmit = safe(async event => {
   event.preventDefault();
-  const config = JSON.parse($('#config').value);
-  config.method = $('#methodSelect').value;
-  current = await api('runs', {name: new FormData(event.target).get('name'), config});
-  selected = null;
-  $('#runDialog').close();
-  section = 'import';
-  pushNext = true;
-  await refresh();
-  view('import');
-  notice('Run created with a frozen parameter snapshot.');
+  if (creatingRun) return;
+  creatingRun = true;
+  $('#createRunButton').disabled = true;
+  try {
+    const config = window.ProtocolUI.read();
+    config.method = $('#methodSelect').value;
+    current = await api('runs', {name: new FormData(event.target).get('name'), config});
+    selected = null;
+    $('#runDialog').close();
+    section = 'search';
+    window.SearchUI.reset();
+    pushNext = true;
+    await refresh();
+    view('search');
+    notice('Run created with a frozen parameter snapshot.');
+  } catch (error) {
+    $('#protocolError').textContent = translateText(error.message);
+    throw error;
+  } finally {
+    creatingRun = false;
+    $('#createRunButton').disabled = false;
+  }
 });
 
 $('#runs').onchange = safe(async event => {
@@ -1100,7 +1137,9 @@ $('#mobileSave').onclick = submitNext;
 $('#previousPaper').onclick = () => movePaper(-1);
 $('#nextPaper').onclick = () => movePaper(1);
 window.addEventListener('beforeunload', event => {
-  if (dirty || saving) { event.preventDefault(); event.returnValue = ''; }
+  if (dirty || saving || creatingRun || ($('#runDialog').open && window.ProtocolUI?.isDirty())) {
+    event.preventDefault(); event.returnValue = '';
+  }
 });
 
 $('#importForm').onsubmit = safe(async event => {
@@ -1158,22 +1197,34 @@ $('#applyFilter').onclick = safe(async () => {
 });
 
 $('#searchQuery').onchange = showSearchParameters;
+document.querySelectorAll('[data-collection-view]').forEach(button => {
+  button.onclick = () => view(button.dataset.collectionView);
+});
 $('#searchForm').onsubmit = safe(async event => {
   event.preventDefault();
   requireRun();
+  if (searchBusy) return;
+  const runId = current.id;
+  const queryName = $('#searchQuery').value;
+  const query = current.snapshot.queries.find(q => q.name === queryName);
+  if (query?.source !== 'openalex') throw Error('Choose an OpenAlex strategy to run a search.');
+  searchBusy = true;
   const button = $('#executeSearch');
   button.disabled = true;
   $('#searchStatus').textContent = 'Searching OpenAlex…';
   try {
-    const result = await api(`runs/${current.id}/search`, {provider: 'openalex', query_name: $('#searchQuery').value});
-    await refresh();
-    $('#searchStatus').textContent = `${result.received} records retrieved. Complete search saved with provenance.`;
-    notice('OpenAlex search completed.');
+    const result = await api(`runs/${runId}/search`, {provider: 'openalex', query_name: queryName});
+    if (current?.id === runId) {
+      await refresh(runId);
+      $('#searchStatus').textContent = `${result.received} records retrieved. Complete search saved with provenance.`;
+      notice('OpenAlex search completed.');
+    }
   } catch (error) {
-    $('#searchStatus').textContent = error.message;
+    if (current?.id === runId) $('#searchStatus').textContent = error.message;
     throw error;
   } finally {
-    button.disabled = false;
+    searchBusy = false;
+    renderSearch();
   }
 });
 
@@ -1218,6 +1269,7 @@ document.addEventListener('keydown', event => {
     fetch('/health').then(r => r.json()).then(h => { $('#version').textContent = 'v' + h.version; }).catch(() => {});
     methods = await api('methods');
     $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+    window.ProtocolUI.mount();
     await applyRoute(true);
   } catch (error) {
     notice(error.message, true);

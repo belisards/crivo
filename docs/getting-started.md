@@ -22,16 +22,28 @@ exports. On a phone, open the menu to reach these destinations.
 
 A **run** is one version of your review: question, eligibility criteria, search
 queries and screening method, frozen when you create it. Open **Tools → Create a run**,
-name it (e.g. *Pilot · November*) and paste [`examples/protocol.json`](../examples/protocol.json).
+name it (e.g. *Pilot · November*) and fill in the question, PCC scope, criteria and
+named search strategies. Each strategy keeps its source, language and exact query
+text. OpenAlex collection options have their own fields. **Advanced JSON
+configuration** remains available for custom settings or to paste
+[`examples/protocol.json`](../examples/protocol.json); revisions preserve fields
+that the form does not expose.
 
 Changing your mind later is expected: use **Revise as a new run** on the
-*Protocol & queries* page. The earlier run and all its decisions stay intact.
+*Research plan* page. The earlier run and all its decisions stay intact.
 
 ## 3. Bring in records
 
 *Import records* → choose [`examples/records.json`](../examples/records.json) and
-give the source a name. For a real search, add an OpenAlex query to your protocol
-and use *Search OpenAlex* (see [OpenAlex](openalex.md)).
+give the source a name. For a real search, add an OpenAlex strategy to your plan
+and use **Search & results** (see [OpenAlex](openalex.md)). The plan and results
+screens link directly to one another: choose a strategy to see its exact terms,
+then explicitly run it. Selecting a strategy never starts a search.
+
+Saved executions show retrieved and newly added counts, including successful
+zero-result searches. Choose an execution to inspect its papers and open a paper
+for review. File imports appear separately unless stored search provenance links
+them to a named strategy; matching query text alone is not proof of that link.
 
 Every import keeps the original input, so you can always show exactly what a
 source returned.

@@ -1,0 +1,26 @@
+#protocolEditorFields { border: 0; margin: 0; padding: 0; min-width: 0; }
+#protocolEditorFields > section { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 20px; }
+#protocolEditorFields > section > h3 { margin-top: 0; }
+#protocolEditorFields label { display: grid; gap: 5px; margin-bottom: 12px; }
+.protocol-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.protocol-criterion, .protocol-query { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+.protocol-criterion textarea, .protocol-query textarea { min-height: 72px; }
+.protocol-query details { margin-bottom: 14px; }
+.protocol-query details label { margin-top: 10px; }
+#protocolError:empty { display: none; }
+#protocolError { color: #a34431; }
+.protocol-summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.protocol-question { margin: 22px 0; max-width: 880px; }
+.protocol-question h3 { font-size: 24px; line-height: 1.4; overflow-wrap: anywhere; }
+.protocol-fact { margin: 0 0 15px; }
+.protocol-fact dt { font-weight: 600; margin-bottom: 4px; }
+.protocol-fact dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.protocol-strategies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 22px; }
+.strategy-card h4 { margin: 0 0 8px; font-size: 17px; overflow-wrap: anywhere; }
+.strategy-card pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.strategy-card button { margin-top: 16px; }
+.strategy-card details { margin-top: 12px; }
+@media(max-width:760px) {
+  .protocol-form-grid, .protocol-summary-grid, .protocol-strategies { grid-template-columns: 1fr; }
+  .protocol-criterion, .protocol-query { padding: 12px; }
+}
