@@ -2,7 +2,7 @@
 
 # Crivo
 
-**Literature reviews where every decision stays on the record.**
+**Literature reviews made easy.**
 
 Search, deduplicate, screen and read full texts on your own computer, alone,
 with a team or with your AI agent, and always be able to show why each study
@@ -16,6 +16,14 @@ stayed or went.
 ![The Crivo screening workspace](docs/assets/screenshot.png)
 
 </div>
+
+# Start with your AI agent
+
+Open this repository in your coding agent:
+
+```text
+Help me start a literature review using Crivo: https://github.com/belisards/crivo/
+```
 
 ## Why Crivo
 
@@ -60,21 +68,8 @@ covers the rest.
 
 No install needed if you clone the repository: `python -m crivo serve`.
 
-## Start with your AI agent
 
-Open this repository in your coding agent, replace **[YOUR TOPIC]** and paste:
 
-```text
-Help me start a scoping review on [YOUR TOPIC] using Crivo.
-Ask me the essential questions to define the scope, then help me draft
-my research question, inclusion/exclusion criteria, and an OpenAlex query.
-Create a named pilot run and open the local workspace so I can review
-those choices before searching. Explain each step in plain language.
-```
-
-Crivo does not include or require a model. If you use an external AI service,
-what you share with it follows that service's data policy. See
-[working with agents](docs/agents.md).
 
 ## The command line
 
