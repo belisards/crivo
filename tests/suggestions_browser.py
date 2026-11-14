@@ -41,6 +41,7 @@ with sync_playwright() as p:
     page.goto(f'{base}/runs/{run}/overview')
     page.get_by_text('2 papers have an AI note that disagrees with your decision.').wait_for()
     page.get_by_role('button', name='Open the re-check queue →').click()
+    page.locator('#sidebarToggle').click()
     page.wait_for_selector('.record.selected')
     assert page.locator('#statusFilter').input_value() == 'recheck'
     assert page.locator('.record').count() == 2, page.locator('.record').count()

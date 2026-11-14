@@ -5,6 +5,8 @@ const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 let runs = [];
+let revisionOf = null;
+let revisionHead = null;
 let methods = [];
 let current = null;
 let records = [];
@@ -19,12 +21,30 @@ let pendingFilter = null;
 let dirty = false;
 let saving = false;
 let reviewStep = 'eligibility';
-let section = 'screen';
+let section = 'overview';
 let pushNext = false;
 let readerFontSize = 18;
 let readerView = null;
 let mobileScroll = {};
 const readerCache = new Map();
+function rememberReview() {
+  if (!current || !selected) return;
+  try { sessionStorage.setItem(`crivo-review-${current.id}`, JSON.stringify({selected, reviewStep, query: $('#filter').value, status: $('#statusFilter').value})); } catch { /* private mode */ }
+}
+function restoreReview() {
+  if (!current) return;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(`crivo-review-${current.id}`) || 'null');
+    if (!saved) return;
+    selected = saved.selected;
+    reviewStep = saved.reviewStep === 'coding' ? 'coding' : 'eligibility';
+    // Populate the stage-specific status options before restoring the filter.
+    render();
+    selected = saved.selected;
+    setQueueFilters(saved.query || '', saved.status || 'all');
+    if (!$('#statusFilter').value) $('#statusFilter').value = 'all';
+  } catch { /* invalid or unavailable session storage */ }
+}
 const eligibilityLabels = {retain: 'Retain for coding', exclude: 'Exclude', uncertain: 'Unsure / revisit', context: 'Keep for context'};
 const articleTagLabels = {
   literature_review: 'Literature review', systematic_review_meta_analysis: 'Systematic review / meta-analysis',
@@ -34,7 +54,7 @@ function availableEligibility() {
   return (current?.snapshot.method_snapshot.eligibility_decisions || ['retain', 'exclude', 'uncertain']).map(d => [d, eligibilityLabels[d]]);
 }
 function articleTagsForm(data) {
-  return `<fieldset class="article-tags"><legend>Article tags</legend>${Object.entries(articleTagLabels).map(([value, label]) => `<label><input type="checkbox" name="tags" value="${value}" ${(data.tags || []).includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset>`;
+  return `<details class="review-extra"><summary>Article tags</summary><fieldset class="article-tags"><legend>Article tags</legend>${Object.entries(articleTagLabels).map(([value, label]) => `<label><input type="checkbox" name="tags" value="${value}" ${(data.tags || []).includes(value) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</fieldset></details>`;
 }
 
 function eligibilityMode() { return stage() === 'full_text' && reviewStep === 'eligibility'; }
@@ -159,6 +179,7 @@ function safe(fn) {
 }
 
 function showView(name) {
+  $('.library-tools').open = false;
   $('#workspaceTools').open = false;
   section = name;
   document.body.dataset.view = name;
@@ -167,13 +188,24 @@ function showView(name) {
   window.dispatchEvent(new CustomEvent('crivo:view', {detail: {section: name}}));
 }
 
+function navigationGroup(name) {
+  if (['explorer', 'search', 'import', 'duplicates', 'filters'].includes(name)) return 'library';
+  if (['screen', 'suggestions'].includes(name)) return 'review';
+  return name === 'results' ? 'findings' : ['overview', 'protocol'].includes(name) ? 'home' : null;
+}
 function syncNav() {
-  $('#workspaceTools').classList.toggle('active', ['protocol', 'search', 'import', 'duplicates', 'filters'].includes(section));
+  const group = navigationGroup(section);
+  $('#sectionNav').hidden = !group;
+  document.querySelectorAll('[data-nav-group]').forEach(el => { el.hidden = el.dataset.navGroup !== group; });
+  document.querySelectorAll('#sectionNav button[data-view]').forEach(el => {
+    el.classList.toggle('active', el.dataset.view === section);
+    if (el.dataset.view === section) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  });
   const full = stage() === 'full_text';
   document.querySelectorAll('#appMenu button[data-view]').forEach(el => {
     const step = el.dataset.reviewStep;
     const onScreen = section === 'screen' && step && (!full || step === reviewStep);
-    el.classList.toggle('active', step ? onScreen : el.dataset.view === section);
+    el.classList.toggle('active', step ? onScreen : navigationGroup(el.dataset.view) === group);
     if (el.classList.contains('active')) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   });
 }
@@ -185,10 +217,10 @@ function view(name) {
     toggleFocus(false);
   }
   const entering = name === 'screen' && section !== 'screen';
+  if (section === 'screen') rememberReview();
   showView(name);
   pushNext = true;
   if (entering && current) {
-    selected = null;
     render();
   }
   syncURL();
@@ -209,6 +241,7 @@ function routePath() {
 function syncURL(push = pushNext) {
   pushNext = false;
   if (!current || !SECTIONS.includes(section)) return;
+  if (section === 'screen') rememberReview();
   const path = routePath();
   if (path !== location.pathname) history[push ? 'pushState' : 'replaceState'](null, '', path);
 }
@@ -216,8 +249,8 @@ function syncURL(push = pushNext) {
 function parseRoute(path) {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
   if (parts[0] === 'search') return {section: 'search'};
-  if (parts[0] !== 'runs' || !parts[1]) return {section: 'screen'};
-  const [, run, name = 'screen', record] = parts;
+  if (parts[0] !== 'runs' || !parts[1]) return {section: 'overview'};
+  const [, run, name = 'overview', record] = parts;
   if (['eligibility', 'coding'].includes(name)) return {run, section: 'screen', step: name, record};
   return {run, section: SECTIONS.includes(name) ? name : 'screen', record: name === 'screen' ? record : undefined};
 }
@@ -244,7 +277,11 @@ async function applyRoute(initial = false) {
   const route = parseRoute(location.pathname);
   if (initial || (route.run && route.run !== current?.id)) {
     if (!initial) resetRunState();
+    const requestedSection = section;
+    section = 'overview';
     await refresh(route.run);
+    restoreReview();
+    section = requestedSection;
     if (route.run && current?.id !== route.run) notice('This project was not found. Showing another project instead.', true);
   }
   dirty = false;
@@ -259,7 +296,7 @@ async function applyRoute(initial = false) {
   if (route.section !== 'screen') toggleFocus(false);
   showView(route.section);
   if (route.section === 'screen') {
-    let id = route.record;
+    let id = route.record || selected;
     const record = records.find(r => r.id === id);
     if (record && !visibleRecords().some(r => r.id === id)) setQueueFilters('', record.filtered_out && !record.duplicate_of ? 'filtered' : 'all');
     if (id && !visibleRecords().some(r => r.id === id)) {
@@ -377,7 +414,10 @@ async function refresh(runId = current?.id) {
   runs = nextRuns;
   current = nextRun;
   [records, keywordFilters, collectionImports, taxonomies] = data;
-  $('#runs').innerHTML = runs.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
+  const projects = [...new Map(runs.map(r => [r.project_id, r.project_name])).entries()];
+  $('#projects').innerHTML = projects.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('');
+  if (current) $('#projects').value = current.project_id;
+  $('#runs').innerHTML = runs.filter(r => r.project_id === current?.project_id).sort((a,b) => b.position - a.position).map(r => `<option value="${r.id}">${esc(r.snapshot.version)} · ${esc(stageLabel(r.snapshot.active_stage || r.snapshot.method_snapshot.stages[0]))} · #${r.position}</option>`).join('');
   if (current) $('#runs').value = current.id;
   render();
 }
@@ -406,7 +446,8 @@ function render() {
 
   $('#runTitle').setAttribute('data-no-translate', '');
   $('#question').setAttribute('data-no-translate', '');
-  $('#runTitle').textContent = current.name;
+  $('#runTitle').textContent = current.project_name || current.name;
+  $('#versionContext').textContent = `${translateText('Frozen version')}: ${current.snapshot.version} · ${stageLabel(stage())} · ${translateText('Original run name')}: ${current.name}`;
   $('#question').textContent = current.snapshot.question;
   $('#question').title = current.snapshot.question;
   $('#snapshot').textContent = JSON.stringify(current.snapshot, null, 2) + '\n\nSHA-256: ' + current.hash;
@@ -475,7 +516,7 @@ function pipeline() {
     {id: 'protocol', view: 'protocol', title: 'Research plan', status: 'done', number: 'v' + snapshot.version,
       detail: `${Object.keys(snapshot.criteria || {}).length} criteria · ${plural(snapshot.queries?.length || 0, 'query', 'queries')} · frozen`,
       about: 'Question, criteria and queries, frozen for this project.'},
-    {id: 'collect', view: 'search', title: 'Search & results',
+    {id: 'collect', view: 'search', title: 'Add papers',
       status: has ? 'done' : 'next', number: records.length, unit: 'records',
       detail: has ? plural(imports, 'import', 'imports') + ' with provenance' : 'Search OpenAlex or import a JSON file',
       about: 'Search a source or import an export. Every source record is kept.'},
@@ -562,7 +603,7 @@ function renderFlow() {
     return;
   }
   $('#nextStep').innerHTML = next
-    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${esc(next.title)}</h2><p>${next.id === 'collect' ? 'This project has no records yet. Search OpenAlex or import a file to begin.' : next.unit === 'to re-check' ? `${plural(next.number, 'paper has', 'papers have')} an AI note that disagrees with your decision.` : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : next.unit === 'to re-check' ? 'Open the re-check queue' : 'Continue reviewing'} →</button>`
+    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${next.id === 'collect' ? 'Add your first papers' : 'Continue your review'}</h2><p class="next-stage">${esc(next.title)}</p><p>${next.id === 'collect' ? 'This project has no records yet. Search OpenAlex or import a file to begin.' : next.unit === 'to re-check' ? `${plural(next.number, 'paper has', 'papers have')} an AI note that disagrees with your decision.` : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : next.unit === 'to re-check' ? 'Open the re-check queue' : 'Continue reviewing'} →</button>`
     : `<div><span class="eyebrow">ALL STEPS COMPLETE</span><h2>Every record in this stage has a decision</h2><p>Export the project, or revise the protocol as a new project to start the next stage.</p></div><a class="button" href="/api/runs/${current.id}/export">Export this project ↗</a>`;
   if (next) $('#nextAction').onclick = () => openStep(next);
   applyWidths();
@@ -817,7 +858,7 @@ function eligibilityForm(record, method, data) {
     <label>Reason / notes<textarea name="rationale" rows="3" placeholder="Explain an exclusion or leave a note for coding…">${esc(data.rationale || '')}</textarea></label>
     <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label></details>
     <details class="shortcut-help"><summary>Keyboard shortcuts</summary><p><kbd>R</kbd> Retain · <kbd>E</kbd> Exclude · <kbd>U</kbd> Unsure<br><kbd>1–9</kbd> Exclusion reason · <kbd>J</kbd>/<kbd>K</kbd> Next / previous<br><kbd>Ctrl+Enter</kbd> Save & next · <kbd>F</kbd> Focus mode</p><p class="muted">Letter shortcuts work outside text fields. Click outside the PDF to use review shortcuts.</p></details>
-    <div class="save"><span id="draftStatus" class="muted" role="status">Choose a decision, then save</span><div class="review-actions"><button>Save decision</button><button name="advance" value="next">Save & next</button></div></div>
+    <div class="save"><span id="draftStatus" class="muted" role="status">Choose a decision, then save</span><div class="review-actions"><button class="outline">Save decision</button><button name="advance" value="next">Save & next</button></div></div>
   </form>`;
 }
 
@@ -881,7 +922,7 @@ function taxonomyForm(record, taxonomy, data) {
       ${taxonomy.definition.fields.map(field).join('')}
       <label>Notes<textarea name="summary" rows="2">${esc(data.summary || '')}</textarea></label>
       <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label></details>
-      <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button>Save coding</button><button name="advance" value="next" class="outline">Save & next</button></div></div>
+      <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button class="outline">Save coding</button><button name="advance" value="next">Save & next</button></div></div>
     </form>`;
 }
 
@@ -918,15 +959,14 @@ function assessmentForm(record, method, data) {
       <div class="checks">${formFields(method).map(f => `<label>${esc(f)}<select name="check_${esc(f)}">${options(['uncertain', 'meets', 'fails'], data.checks?.[f] || 'uncertain')}</select></label>`).join('')}</div>
       <div class="formgrid">
         <label>Decision<select name="decision">${options(decisions, defaultDecision)}</select></label>
-        <label>Stage<select name="stage">${options(method.stages, data.stage || stage() || method.stages[0])}</select></label>
-        <label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label>
-        ${coding ? '' : `<label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${exclusionOptions}</select></label>`}
+        <input type="hidden" name="stage" value="${esc(stage() || method.stages[0])}">
+        ${coding ? '' : `<label class="assessment-exclusion">Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${exclusionOptions}</select></label>`}
       </div>
       <label>Rationale<textarea name="rationale" required rows="2">${esc(data.rationale || '')}</textarea></label>
-      <label>Evidence quote<textarea name="quote" rows="2" placeholder="${coding ? 'Optional; preserve the original wording' : 'Required for exclusion; preserve the original wording'}">${esc(data.quote || '')}</textarea></label>
-      <label>Page / section<input name="location" value="${esc(data.location || '')}"></label>
-      <label>Notes<textarea name="notes" rows="2">${esc(data.notes || '')}</textarea></label>
-      <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button>Save assessment</button><button name="advance" value="next" class="outline">Save & next</button></div></div>
+      <label class="${coding ? '' : 'assessment-exclusion'}">Evidence quote<textarea name="quote" rows="2" placeholder="${coding ? 'Optional; preserve the original wording' : 'Required for exclusion; preserve the original wording'}">${esc(data.quote || '')}</textarea></label>
+      <label class="${coding ? '' : 'assessment-exclusion'}">Page / section<input name="location" value="${esc(data.location || '')}"></label>
+      <details><summary>Reviewer & notes</summary><label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label><label>Notes<textarea name="notes" rows="2">${esc(data.notes || '')}</textarea></label></details>
+      <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button class="outline">Save assessment</button><button name="advance" value="next">Save & next</button></div></div>
     </form>`;
 }
 
@@ -953,16 +993,22 @@ function renderPaper() {
     ${filterSection(record)}
     </section><section class="assessment-pane" aria-label="Assessment"><p class="mobile-paper-title" data-no-translate>${esc(record.data.title)}</p>
     ${isEligibility ? eligibilityForm(record, method, data) : codingMode() && activeTaxonomy() ? taxonomyForm(record, activeTaxonomy(), data) : assessmentForm(record, method, data)}
+    <details class="audit-panel"><summary>History & provenance</summary>
     ${record.codings?.length ? `<details><summary>Coding history (${record.codings.length})</summary>${record.codings.slice().reverse().map(c => `<p><strong>${esc(c.data.reviewer)}</strong> (${esc(c.data.actor_type)}) · ${esc(c.created)}</p><pre>${esc(JSON.stringify(c.data.values, null, 2))}</pre>`).join('')}</details>` : ''}
     <details><summary>Eligibility history (${record.eligibility?.length || 0})</summary>${(record.eligibility || []).slice().reverse().map(a => `<p><strong>${esc(eligibilityLabels[a.data.decision])}</strong> · ${esc(a.data.reviewer)} · ${esc(a.created)}</p><pre>${esc(JSON.stringify(a.data, null, 2))}</pre>`).join('') || '<p>No decisions yet.</p>'}</details>
     <details><summary>Decision history (${record.annotations.length})</summary>${record.annotations.slice().reverse().map(a => `
       <p><strong>${esc(a.data.decision)}</strong> · ${esc(a.data.reviewer)} (${esc(a.data.actor_type)}) · ${esc(a.created)}</p>
       <pre>${esc(JSON.stringify(a.data, null, 2))}</pre>`).join('') || '<p>No decisions yet.</p>'}</details>
-    <details><summary>Source provenance (${record.sources.length})</summary><pre>${esc(JSON.stringify(record.sources, null, 2))}</pre></details></section></div>`;
+    <details><summary>Source provenance (${record.sources.length})</summary><pre>${esc(JSON.stringify(record.sources, null, 2))}</pre></details></details></section></div>`;
 
   bindReader(record);
+  const syncExclusion = () => document.querySelectorAll('.assessment-exclusion').forEach(el => {
+    el.hidden = $('#annotationForm').elements.decision?.value !== 'excluir';
+  });
+  syncExclusion();
   $('#annotationForm').oninput = () => {
     dirty = true;
+    syncExclusion();
     $('#draftStatus').textContent = 'Unsaved assessment';
     if (isEligibility) {
       const decision = $('#annotationForm').elements.decision.value;
@@ -1104,9 +1150,15 @@ window.openCollectedRecord = id => {
 
 // ---- Runs, import, deduplication and search ---------------------------------
 
-function openRun(config = template) {
+function openRun(config = template, parent = null) {
   if (!mayLeave()) return;
   if (dirty) { dirty = false; renderPaper(); }
+  revisionOf = parent;
+  revisionHead = parent ? runs.filter(r => r.project_id === parent.project_id).sort((a,b) => b.position-a.position)[0].id : null;
+  $('#runForm [name=name]').value = parent ? `${parent.project_name} · ${config.version} · ${stageLabel(config.active_stage || parent.snapshot.method_snapshot.stages[0])}` : '';
+  $('#revisionContext').classList.toggle('hidden', !parent);
+  $('#revisionContext').textContent = parent ? `${translateText('New version of')}: ${parent.project_name}. ${translateText('Earlier versions and decisions remain unchanged. New versions start with an empty review queue.')}` : '';
+  $('#runForm [name=name]').closest('label').firstChild.textContent = parent ? 'Version label' : 'Project name';
   $('#methodSelect').value = config.method || 'scoping';
   window.ProtocolUI.open(config);
   $('#runDialog').showModal();
@@ -1122,7 +1174,7 @@ $('#forkRun').onclick = () => {
   const config = structuredClone(current.snapshot);
   delete config.method_snapshot;
   config.version += '-revision';
-  openRun(config);
+  openRun(config, current);
 };
 $('#closeDialog').onclick = () => { if (!creatingRun && window.ProtocolUI.mayClose()) $('#runDialog').close(); };
 $('#runDialog').addEventListener('cancel', event => { if (creatingRun || !window.ProtocolUI.mayClose()) event.preventDefault(); });
@@ -1133,16 +1185,18 @@ $('#runForm').onsubmit = safe(async event => {
   creatingRun = true;
   $('#createRunButton').disabled = true;
   try {
+    if (!window.ProtocolUI.confirmed()) return;
     const config = window.ProtocolUI.read();
     config.method = $('#methodSelect').value;
-    current = await api('runs', {name: new FormData(event.target).get('name'), config});
-    selected = null;
+    current = await api('runs', {name: new FormData(event.target).get('name'), config, ...(revisionOf ? {project_id: revisionOf.project_id, parent_run_id: revisionOf.id, expected_previous: revisionHead} : {})});
+    resetRunState();
+    setQueueFilters('', 'all');
     $('#runDialog').close();
-    section = 'search';
+    section = 'overview';
     window.SearchUI.reset();
     pushNext = true;
     await refresh();
-    view('search');
+    view('overview');
     notice('Project created with a frozen parameter snapshot.');
   } catch (error) {
     $('#protocolError').textContent = translateText(error.message);
@@ -1153,16 +1207,33 @@ $('#runForm').onsubmit = safe(async event => {
   }
 });
 
+$('#projects').onchange = safe(async event => {
+  if (!mayLeave()) { event.target.value = current.project_id; return; }
+  dirty = false;
+  rememberReview();
+  const next = runs.filter(r => r.project_id === event.target.value).sort((a,b) => b.position-a.position)[0];
+  resetRunState();
+  setQueueFilters('', 'all');
+  showView('overview');
+  pushNext = true;
+  await refresh(next.id);
+  restoreReview();
+  render();
+});
 $('#runs').onchange = safe(async event => {
   if (!mayLeave()) { event.target.value = current.id; return; }
   dirty = false;
+  rememberReview();
   current = runs.find(r => r.id === event.target.value);
   resetRunState();
+  showView('overview');
   pushNext = true;
   await refresh();
+  restoreReview();
+  render();
 });
 
-document.querySelectorAll('#appMenu button[data-view]').forEach(button => {
+document.querySelectorAll('#appMenu button[data-view], #sectionNav button[data-view]').forEach(button => {
   button.onclick = () => {
     if (!current) { view(button.dataset.view || 'screen'); return; }
     const step = button.dataset.reviewStep;
@@ -1195,15 +1266,20 @@ $('#codingStep').onclick = () => switchReviewStep('coding');
 $('#sidebarToggle').onclick = () => toggleSidebar(!queueHidden());
 $('#queueClose').onclick = () => toggleSidebar(true);
 $('#queueExplorer').onclick = () => view('explorer');
-try { document.body.classList.toggle('sidebar-hidden', !!localStorage.getItem('crivo-sidebar-hidden')); } catch { /* private mode */ }
+try { document.body.classList.toggle('sidebar-hidden', localStorage.getItem('crivo-sidebar-hidden') !== ''); } catch { /* private mode */ }
 syncSidebarToggle();
 matchMedia('(max-width:760px)').addEventListener('change', syncSidebarToggle);
 document.addEventListener('click', event => {
+  if (!event.target.closest('.library-tools')) $('.library-tools').open = false;
   if (!event.target.closest('#workspaceTools') || event.target.closest('#newRun, #export')) $('#workspaceTools').open = false;
   if (document.body.classList.contains('queue-open') && !event.target.closest('.queue, #sidebarToggle, #mobileQueue')) toggleSidebar(true);
   if (document.body.classList.contains('menu-open') && (!event.target.closest('.appbar') || event.target.closest('nav button, .appbar-tools button, #export'))) toggleMenu(false);
 });
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && $('.library-tools').open) {
+    $('.library-tools').open = false;
+    $('.library-tools summary').focus();
+  }
   if (event.key === 'Escape' && $('#workspaceTools').open) {
     $('#workspaceTools').open = false;
     $('#workspaceTools summary').focus();

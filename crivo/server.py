@@ -140,6 +140,10 @@ def handler(store):
                 return self.reply(200, list(store.registry.methods.values()))
             if path == '/api/providers':
                 return self.reply(200, sorted(store.registry.search))
+            if path == '/api/projects':
+                return self.reply(200, store.projects())
+            if len(parts) == 3 and parts[:2] == ['api', 'projects']:
+                return self.reply(200, store.project(parts[2]))
             if path == '/api/runs':
                 return self.reply(200, store.runs())
             if len(parts) == 6 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents' and parts[5] == 'text':
@@ -170,8 +174,21 @@ def handler(store):
             data = self.read_json()
             if self.post_extra(path, data):
                 return
+            if len(parts) == 4 and parts[:2] == ['api', 'projects'] and parts[3] == 'rename':
+                return self.reply(200, store.rename_project(parts[2], data['name'], data['expected_previous']))
+            if len(parts) == 4 and parts[:2] == ['api', 'projects'] and parts[3] == 'consolidate':
+                return self.reply(200, store.consolidate_projects(parts[2], data['expected_previous']))
             if path == '/api/runs':
-                return self.reply(201, store.create_run(data['name'], data['config']))
+                return self.reply(
+                    201,
+                    store.create_run(
+                        data['name'],
+                        data['config'],
+                        project_id=data.get('project_id'),
+                        parent_run_id=data.get('parent_run_id'),
+                        expected_previous=data.get('expected_previous'),
+                    ),
+                )
             if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'filters':
                 rid, action = parts[2], parts[4]
                 if action == 'preview':

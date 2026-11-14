@@ -8,6 +8,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import confirm_setup
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -45,6 +46,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert original_draft['criteria']['nested'] == config['criteria']['nested']
             page.locator('#protocolEditor [data-field=question]').fill('A revised question?')
             page.locator('#protocolEditor [data-field="pcc.population"]').fill('Updated population')
+            page.locator('#setupNext').click()
+            page.locator('#setupNext').click()
             terms = '  "exact phrase" AND (A OR B)\nNOT C  '
             page.locator('#protocolQueries [data-field=query]').fill(terms)
             page.locator('#addStrategy').click()
@@ -70,6 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert parameters.input_value() == '{broken'
             assert page.evaluate('!document.querySelector("#runForm").checkValidity()')
             parameters.fill(json.dumps(config['queries'][0]['parameters']))
+            confirm_setup(page)
             page.locator('#config').locator('xpath=ancestor::details').evaluate('(el) => el.open = true')
             page.locator('#config').fill('{broken')
             assert page.locator('#protocolEditorFields').evaluate('(el) => el.disabled')
@@ -80,6 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.once('dialog', lambda dialog: dialog.dismiss())
             page.locator('#closeDialog').click()
             assert page.locator('#runDialog').is_visible()
+            confirm_setup(page)
             page.get_by_role('button', name='Create project', exact=True).click()
             page.locator('#runDialog').wait_for(state='hidden')
             revised = next(r for r in store.runs() if r['id'] != run)

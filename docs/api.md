@@ -18,8 +18,12 @@ Cross-origin requests and unexpected `Host` headers are rejected. Errors return
 | GET | /health | `{status, version}` |
 | GET | /api/methods | installed manifests |
 | GET | /api/providers | installed search providers (OpenAlex by default) |
+| GET | /api/projects | Project identities and version counts |
+| GET | /api/projects/PROJECT | Project metadata, ordered runs, and latest_run_id |
+| POST | /api/projects/PROJECT/rename | `{name, expected_previous: current_name}`; stale names return 409 |
+| POST | /api/projects/PROJECT/consolidate | `{expected_previous: {RUN: {project_id, position}, ...}}`; all versions of every participating project must be included |
 | GET | /api/runs | runs and snapshots |
-| POST | /api/runs | `{name, config}` → run |
+| POST | /api/runs | `{name, config}` → first run in a new project; add `project_id`, `parent_run_id`, and `expected_previous` (observed latest run ID) to create a version |
 | GET | /api/runs/RUN/records | records, provenance and history |
 | POST | /api/runs/RUN/import | `{source, query, records: [...]}` → counts |
 | GET | /api/runs/RUN/imports | Collection history: import IDs, source, exact query, timestamp, received/added counts, record IDs and safe search execution metadata |

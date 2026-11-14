@@ -29,10 +29,23 @@ def parser():
 
     command('serve', 'Open the local review workspace in the browser').add_argument('--port', type=int, default=8765)
     command('methods', 'List installed review methods')
+    command('projects', 'List projects')
+    p = command('project', 'Show a project and its frozen versions')
+    p.add_argument('project')
+    p = command('rename-project', 'Rename a project without changing its frozen runs')
+    p.add_argument('project')
+    p.add_argument('name')
+    p.add_argument('--expected-previous', required=True, help='current project name')
+    p = command('consolidate', 'Consolidate reviewed project histories without changing runs')
+    p.add_argument('project')
+    p.add_argument('membership', help='JSON file mapping run IDs to expected project_id and position')
     command('runs', 'List runs with their frozen snapshots')
     p = command('create', 'Create a named run from a protocol JSON file')
     p.add_argument('name')
     p.add_argument('config', help='protocol JSON file')
+    p.add_argument('--project')
+    p.add_argument('--parent-run')
+    p.add_argument('--expected-previous', help='latest run ID observed in the project')
     command('records', 'List records, provenance, documents and decision history', run=True)
     command('export', 'Export a run with imports, records and audit events', run=True)
     command('dedupe', 'Preview (or --apply) exact duplicate links', run=True).add_argument('--apply', action='store_true')
@@ -92,10 +105,24 @@ def execute(store, args):
     match args.command:
         case 'methods':
             return list(store.registry.methods.values())
+        case 'projects':
+            return store.projects()
+        case 'project':
+            return store.project(args.project)
+        case 'rename-project':
+            return store.rename_project(args.project, args.name, args.expected_previous)
+        case 'consolidate':
+            return store.consolidate_projects(args.project, read(args.membership))
         case 'runs':
             return store.runs()
         case 'create':
-            return store.create_run(args.name, read(args.config))
+            return store.create_run(
+                args.name,
+                read(args.config),
+                project_id=args.project,
+                parent_run_id=args.parent_run,
+                expected_previous=args.expected_previous,
+            )
         case 'records':
             return store.records(args.run)
         case 'export':

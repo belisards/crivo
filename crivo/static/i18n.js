@@ -2,6 +2,25 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Project version': 'Versão do projeto', 'Create a new version': 'Criar uma nova versão',
+  'Frozen version': 'Versão congelada', 'Original run name': 'Nome original da execução',
+  'New version of': 'Nova versão de', 'Version label': 'Nome da versão',
+  'Earlier versions and decisions remain unchanged. New versions start with an empty review queue.': 'As versões e decisões anteriores permanecem intactas. Novas versões começam com uma fila de revisão vazia.',
+
+  'Home': 'Início', 'Library': 'Biblioteca', 'Findings': 'Síntese', 'Project': 'Projeto',
+  'All papers': 'Todos os artigos', 'Add papers': 'Adicionar artigos', 'Organize': 'Organizar',
+  'Duplicates': 'Duplicatas', 'Review papers': 'Revisar artigos', 'AI suggestions': 'Sugestões de IA',
+  'Review findings': 'Síntese da revisão', 'Section navigation': 'Navegação da seção',
+  'All workflow steps': 'Todas as etapas', 'Search OpenAlex': 'Buscar no OpenAlex',
+  'Import file': 'Importar arquivo', '← Add papers': '← Adicionar artigos',
+  'Question': 'Pergunta', 'Criteria': 'Critérios', 'Confirm': 'Confirmar', 'Back': 'Voltar',
+  'Project setup': 'Configuração do projeto', 'Review settings': 'Configurações da revisão',
+  'Confirm your research plan': 'Confirme seu plano de pesquisa',
+  'Creating this project freezes its criteria and search strategies. Later changes create a new project and preserve earlier decisions.': 'Criar este projeto congela seus critérios e estratégias de busca. Alterações posteriores criam um novo projeto e preservam as decisões anteriores.',
+  'Continue your review': 'Continue sua revisão', 'Add your first papers': 'Adicione seus primeiros artigos',
+  'Filter papers': 'Filtrar artigos', 'Reviewer & notes': 'Revisor e notas',
+  'History & provenance': 'Histórico e proveniência',
+
   'Results': 'Resultados',
   'Co-occurrence map': 'Mapa de coocorrências', 'papers': 'artigos',
   'Not enough coded dimensions to draw the map.': 'Não há dimensões codificadas suficientes para desenhar o mapa.',

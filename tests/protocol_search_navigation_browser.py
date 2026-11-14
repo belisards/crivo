@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import navigate
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -62,15 +63,15 @@ with tempfile.TemporaryDirectory() as tmp:
                     route.continue_()
 
             page.route(f'**/api/runs/{first}/*', delay_first)
-            page.select_option('#runs', first)
-            page.wait_for_function('(rid) => document.querySelector("#runs").value === rid', arg=first)
+            page.select_option('#projects', store.run(first)['project_id'])
+            page.wait_for_function('(rid) => document.querySelector("#projects").value === rid', arg=store.run(first)['project_id'])
             # Pump browser events until both independent responses have been held.
             for _ in range(100):
                 if len(held) == 2:
                     break
                 page.wait_for_timeout(20)
             assert len(held) == 2
-            page.select_option('#runs', second)
+            page.select_option('#projects', store.run(second)['project_id'])
             page.wait_for_function('(rid) => current.id === rid && collectionImports.every(i => i.run_id === rid)', arg=second)
             for route in held:
                 data = store.records(first) if route.request.url.endswith('/records') else store.collection_imports(first)
@@ -80,6 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert state['run'] == second, state
             assert set(state['imports']) == {second}, state
             assert set(state['records']) == {second}, state
+            navigate(page, 'search')
             assert 'FIRST' not in page.locator('#searchHistory').inner_text()
             assert 'SECOND empty' in page.locator('#searchHistory').inner_text()
             assert page.locator('#search img').count() == 0

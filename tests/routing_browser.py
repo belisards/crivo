@@ -8,6 +8,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import navigate, open_review, select_run
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -50,26 +51,28 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={'width': 1440, 'height': 1000}, locale='en-US')
     page.on('pageerror', lambda e: errors.append(str(e)))
 
-    # The root resolves to the newest run and its first paper awaiting review.
+    # Home resolves to the newest run; Review opens its first pending paper.
     page.goto(base + '/')
-    page.wait_for_selector('.record.selected')
+    page.locator('#overview:not(.hidden)').wait_for()
+    open_review(page)
+    page.wait_for_selector('.record.selected', state='attached')
     assert re.fullmatch(rf'/runs/{full}/eligibility/{full_ids[1]}', path(page)), path(page)
 
     # A run link without a paper opens the first unreviewed one; history is replaced, not pushed.
-    page.goto(f'{base}/runs/{run}')
-    page.wait_for_selector('.record.selected')
+    page.goto(f'{base}/runs/{run}/screen')
+    page.wait_for_selector('.record.selected', state='attached')
     assert path(page) == f'/runs/{run}/screen/{ids[1]}', path(page)
     assert chosen(page) == ids[1]
     start = page.evaluate('history.length')
 
     page.locator(f'[data-record="{ids[4]}"]').click()
     assert path(page) == f'/runs/{run}/screen/{ids[4]}'
-    page.locator('#workspaceTools summary').click()
-    page.locator('nav [data-view=protocol]').click()
+    navigate(page, 'protocol')
     assert path(page) == f'/runs/{run}/protocol'
     assert page.locator('#protocol').is_visible()
-    assert page.evaluate('history.length') == start + 2
+    assert page.evaluate('history.length') == start + 3
 
+    page.go_back()
     page.go_back()
     page.wait_for_function(
         f"() => location.pathname.endsWith('{ids[4]}') && !document.querySelector('#screen').classList.contains('hidden')"
@@ -79,18 +82,19 @@ with sync_playwright() as p:
     page.wait_for_function(f"() => document.querySelector('.record.selected')?.dataset.record === '{ids[1]}'")
     page.go_forward()
     page.go_forward()
+    page.go_forward()
     page.wait_for_function("() => !document.querySelector('#protocol').classList.contains('hidden')")
 
-    # Entering the screening view again starts from the first unreviewed paper.
-    page.locator('nav [data-view=screen]').click()
-    assert chosen(page) == ids[1] and path(page) == f'/runs/{run}/screen/{ids[1]}'
+    # Entering Review again resumes the selected paper.
+    page.locator('#appMenu [data-view=screen]').click()
+    assert chosen(page) == ids[4] and path(page) == f'/runs/{run}/screen/{ids[4]}'
 
     # Deep links restore the paper, also after reload; an explicit record wins over the queue order.
     page.goto(f'{base}/runs/{run}/screen/{ids[3]}')
-    page.wait_for_selector('.record.selected')
+    page.wait_for_selector('.record.selected', state='attached')
     assert chosen(page) == ids[3]
     page.reload()
-    page.wait_for_selector('.record.selected')
+    page.wait_for_selector('.record.selected', state='attached')
     assert chosen(page) == ids[3]
     page.goto(f'{base}/runs/{run}/duplicates')
     page.wait_for_selector('#duplicates:not(.hidden)')
@@ -141,15 +145,15 @@ with sync_playwright() as p:
 
     # Full-text runs carry the review step in the path.
     page.goto(f'{base}/runs/{full}/coding')
-    page.wait_for_selector('.record.selected')
+    page.wait_for_selector('.record.selected', state='attached')
     assert path(page) == f'/runs/{full}/coding/{full_ids[0]}'
     assert page.locator('#codingStep').get_attribute('aria-pressed') == 'true'
     page.locator('#eligibilityStep').click()
     assert path(page) == f'/runs/{full}/eligibility/{full_ids[1]}'
     page.go_back()
     page.wait_for_function("() => document.querySelector('#codingStep').getAttribute('aria-pressed') === 'true'")
-    page.select_option('#runs', run)
-    page.wait_for_function(f"() => location.pathname.startsWith('/runs/{run}/screen/')")
+    select_run(page, run)
+    page.wait_for_function(f"() => location.pathname === '/runs/{run}/overview'")
     page.go_back()
     page.wait_for_function(f"() => document.querySelector('#runs').value === '{full}'")
     assert not errors, errors

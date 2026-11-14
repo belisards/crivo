@@ -67,10 +67,11 @@ with sync_playwright() as p:
     page.goto(f'{base}/runs/{run}/coding/{ids[0]}')
     form.wait_for()
     assert form.locator('input[name=tax_platforms][value=tiktok]').is_checked()
+    page.locator('.audit-panel > summary').click()
     assert 'Coding history (1)' in page.locator('#paper').inner_text()
     form.get_by_text('Instagram', exact=True).click()
     page.get_by_role('button', name='Save coding').click()
-    page.wait_for_function("() => document.body.innerText.includes('Coding history (2)')")
+    page.wait_for_function("() => document.querySelector('.audit-panel').textContent.includes('Coding history (2)')")
     assert store.records(run)[0]['codings'][-1]['data']['supersedes'] == store.records(run)[0]['codings'][0]['id']
 
     page.get_by_role('button', name='Português', exact=True).click()

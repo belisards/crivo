@@ -6,6 +6,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import open_review
 from pdf_fixture import make_pdf
 from playwright.sync_api import sync_playwright
 
@@ -45,19 +46,17 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='en-US')
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(f'http://127.0.0.1:{srv.server_port}')
+    open_review(page)
     page.wait_for_selector('.record', state='attached')
     # Outside focus mode the phone layout already reads, decides and navigates from the dock.
     assert page.locator('#mobileReviewDock').is_visible()
     assert not page.locator('.assessment-pane').is_visible()
-    assert not page.locator('nav').is_visible() and not page.locator('#sidebarToggle').is_visible()
+    assert not page.locator('#appMenu').is_visible() and not page.locator('#sidebarToggle').is_visible()
     page.locator('#menuToggle').click()
     assert page.locator('#menuToggle').get_attribute('aria-expanded') == 'true'
-    assert not page.locator('nav button[data-view=filters]').is_visible()
-    page.locator('#workspaceTools summary').click()
-    assert page.locator('nav button[data-view=filters]').is_visible() and page.locator('#export').is_visible()
-    assert page.locator('nav button[data-view=filters]').bounding_box()['height'] >= 44
+    assert page.locator('#appMenu > button').count() == 4
     page.keyboard.press('Escape')
-    assert not page.locator('nav').is_visible()
+    assert not page.locator('#appMenu').is_visible()
     page.locator('#mobileQueue').click()
     assert page.locator('.queue').is_visible()
     page.mouse.click(385, 300)

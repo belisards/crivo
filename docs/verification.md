@@ -15,6 +15,13 @@ form/JSON round trips, custom fields, frozen-run preservation, search execution
 provenance, zero-result searches, delayed responses during run switches, and
 responsive layouts. All search transports in these checks use synthetic fixtures.
 
+The task-navigation check (`PYTHONPATH=. python tests/navigation_browser.py`)
+covers the four main destinations, resuming a paper and its filters after a
+reload, conditional exclusion fields, uncertain decisions, the guided setup and
+confirmation, preserved custom protocol fields and original judgments, English
+and Portuguese labels, and desktop/tablet/mobile geometry. It writes disposable
+screenshots to `/tmp/crivo-*.png` and checks for script and network errors.
+
 CI runs one Linux job with Python 3.13: lint, formatting, the unit suite and CLI
 smoke checks. Browser and package checks are available locally when relevant to a
 change. Releases are manual; Dependabot checks GitHub Actions updates monthly.

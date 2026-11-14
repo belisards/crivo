@@ -15,30 +15,20 @@
 <body data-view="screen">
   <header class="appbar">
     <a class="brand" href="/" aria-label="Crivo">⬡ <span>Crivo</span></a>
-    <select id="runs" aria-label="Active project"></select>
+    <select id="projects" aria-label="Active project"></select>
+    <select id="runs" aria-label="Project version"></select>
     <button id="menuToggle" class="outline icon-button" aria-expanded="false" aria-controls="appMenu" aria-label="Menu">☰</button>
     <nav id="appMenu" class="workspace-nav" aria-label="Workspace navigation">
-      <button data-view="overview">Overview</button>
+      <button data-view="overview">Home</button>
+      <button data-view="explorer">Library</button>
       <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
-      <button data-view="explorer">Explorer</button>
-      <button data-view="results">Results</button>
-      <button data-view="suggestions">Suggestions<span id="suggestionCount" class="step-count"></span></button>
-      <details id="workspaceTools" class="workspace-tools">
-        <summary>Tools</summary>
-        <div class="tools-panel">
-          <span class="tools-heading">Prepare your review</span>
-          <button data-view="protocol" data-flow="protocol">Research plan</button>
-          <button data-view="search">Search & results</button>
-          <button data-view="import">Import<span class="step-count"></span></button>
-          <button data-view="duplicates" data-flow="dedupe">Deduplicate<span class="step-count"></span></button>
-          <button data-view="filters" data-flow="filter">Filters<span class="step-count"></span></button>
-          <div class="tools-divider"></div>
-          <button id="newRun">＋ Create a project</button>
-          <a id="export" href="#">Export this project ↗</a>
-        </div>
-      </details>
+      <button data-view="results">Findings</button>
     </nav>
     <div class="appbar-tools">
+      <details id="workspaceTools" class="workspace-tools">
+        <summary>Project</summary>
+        <div class="tools-panel"><button id="newRun">＋ Create a project</button></div>
+      </details>
       <button class="outline" data-language>Português</button>
     </div>
   </header>
@@ -66,12 +56,17 @@
       </div>
       <section id="stats" class="stats" aria-label="Project progress"></section>
     </header>
+    <nav id="sectionNav" class="section-nav" aria-label="Section navigation">
+      <div data-nav-group="home"><button data-view="overview">Overview</button><button data-view="protocol">Research plan</button></div>
+      <div data-nav-group="library"><button data-view="explorer">All papers</button><button data-view="search">Add papers</button><details class="library-tools"><summary>Organize</summary><div><button data-view="duplicates">Duplicates</button><button data-view="filters">Keyword filters</button></div></details></div>
+      <div data-nav-group="review"><button data-view="screen">Review papers</button><button data-view="suggestions">AI suggestions <span id="suggestionCount" class="step-count"></span></button></div>
+      <div data-nav-group="findings"><span>Review findings</span><a id="export" class="button outline" href="#">Export this project ↗</a></div>
+    </nav>
     <div id="notice" role="status" aria-live="polite"></div>
 
     <section id="overview" class="view hidden" aria-label="Review overview">
       <div id="nextStep" class="next-step"></div>
-      <div class="section-title"><h2>Review flow</h2></div>
-      <ol id="flow" class="flow"></ol>
+      <details class="home-details"><summary>All workflow steps</summary><ol id="flow" class="flow"></ol></details>
       <div class="overview-grid">
         <section class="panel"><h3>Record flow</h3><div id="funnel"></div></section>
         <section class="panel"><h3>Decisions</h3><div id="decisionBreakdown"></div></section>
@@ -106,7 +101,7 @@
     </section>
 
     <section id="explorer" class="view hidden" aria-label="Explorer">
-      <div class="section-title"><h2>Explorer</h2><span id="explorerCount" class="muted" aria-live="polite"></span></div>
+      <div class="section-title"><h2>Library</h2><span id="explorerCount" class="muted" aria-live="polite"></span></div>
       <div id="explorerControls" class="explore-controls"></div>
       <div class="explore-actions"><button type="button" id="clearExplorer" class="outline">Clear filters</button><button type="button" id="exportExplorer" class="outline">Export CSV</button></div>
       <div id="explorerTable" class="table-wrap"></div>
@@ -133,8 +128,8 @@
     </section>
 
     <section id="protocol" class="view hidden">
-      <div class="collection-nav" aria-label="Research planning"><button class="active" data-collection-view="protocol" aria-current="page">Research plan</button><button class="outline" data-collection-view="search">Search & results</button></div>
-      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new project</button></div>
+      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Create a new version</button></div>
+      <div id="versionContext" class="panel"></div>
       <div id="protocolSummary"></div>
       <details class="protocol-advanced"><summary>Technical snapshot & hash</summary><pre id="snapshot"></pre></details>
     </section>
@@ -168,7 +163,7 @@
     </section>
 
     <section id="import" class="view hidden">
-      <button class="outline" data-collection-view="search">← Search strategies & results</button>
+      <button class="outline" data-collection-view="search">← Add papers</button>
       <h2>Import records</h2>
       <p>Import a JSON array. Required: title. Optional: abstract, authors (text), year, DOI, URL and any additional metadata. Original input is preserved.</p>
       <form id="importForm">
@@ -180,8 +175,8 @@
     </section>
 
     <section id="search" class="view hidden">
-      <div class="collection-nav" aria-label="Research planning"><button class="outline" data-collection-view="protocol">Research plan</button><button class="active" data-collection-view="search" aria-current="page">Search & results</button></div>
-      <h2>Search & results</h2>
+      <div class="collection-nav" aria-label="Add papers"><button class="active" data-collection-view="search">Search OpenAlex</button><button class="outline" data-collection-view="import">Import file</button></div>
+      <h2>Add papers</h2>
       <div id="searchContext"></div>
       <form id="searchForm">
         <label>Search strategy<select id="searchQuery" required></select></label>
@@ -196,14 +191,17 @@
   </div>
 
   <dialog id="runDialog">
-    <form id="runForm">
+    <form id="runForm" novalidate>
       <div class="section-title"><h2>Create a named project</h2><button type="button" id="closeDialog" class="outline">Close</button></div>
-      <label>Project name<input name="name" required placeholder="e.g. Pilot · November 2026"></label>
+      <ol id="setupProgress" class="setup-progress" aria-label="Project setup"><li>Question</li><li>Criteria</li><li>Search strategy</li><li>Confirm</li></ol>
+      <div data-setup-step="0"><label>Project name<input name="name" required placeholder="e.g. Pilot · November 2026"></label>
       <label>Review method<select id="methodSelect"></select></label>
-      <div id="protocolEditor"></div>
+      </div><div id="protocolEditor"></div>
+      <p id="revisionContext" class="muted hidden"></p>
+      <section id="setupConfirmation" class="hidden" tabindex="-1"></section>
       <details id="advancedConfig" class="protocol-advanced"><summary>Advanced JSON configuration</summary><label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false"></textarea></label></details>
       <p class="muted">Each project freezes criteria, queries and the selected method. Records are imported separately.</p>
-      <button id="createRunButton">Create project</button>
+      <div class="setup-actions"><button type="button" id="setupBack" class="outline">Back</button><button type="button" id="setupNext">Continue</button><button id="createRunButton" class="hidden">Create project</button></div>
     </form>
   </dialog>
 

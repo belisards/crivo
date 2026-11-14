@@ -77,6 +77,16 @@ MIGRATIONS = [
         created TEXT NOT NULL, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS codings_record ON codings(record_id);
     """,
+    """
+    CREATE TABLE projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, created TEXT NOT NULL);
+    CREATE TABLE project_runs(run_id TEXT PRIMARY KEY REFERENCES runs(id),
+        project_id TEXT NOT NULL REFERENCES projects(id),
+        position INTEGER NOT NULL, parent_run_id TEXT REFERENCES runs(id),
+        UNIQUE(project_id, position));
+    INSERT INTO projects SELECT id, name, created FROM runs;
+    INSERT INTO project_runs SELECT id, id, 1, NULL FROM runs;
+    CREATE INDEX project_runs_project ON project_runs(project_id);
+    """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -254,28 +264,138 @@ class Store:
     def event(self, db, run, kind, data):
         db.execute('INSERT INTO events(run_id,created,kind,data) VALUES(?,?,?,?)', (run, stamp(), kind, encode(data)))
 
-    def create_run(self, name, config):
+    def create_run(self, name, config, *, project_id=None, parent_run_id=None, expected_previous=None):
         required(name, 'name')
         method = validate_config(config, self.registry)
         snapshot = json.loads(encode({'ai_assistance': 'copilot', **config, 'method': method['id'], 'method_snapshot': method}))
         rid = uuid.uuid4().hex
         with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if project_id is None:
+                if parent_run_id is not None:
+                    raise CrivoError('A parent run requires a project')
+                project_id = uuid.uuid4().hex
+                db.execute('INSERT INTO projects VALUES(?,?,?)', (project_id, name.strip(), stamp()))
+                position = 1
+            else:
+                if not db.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
+                    raise NotFound('Project not found')
+                latest = db.execute(
+                    'SELECT run_id, position FROM project_runs WHERE project_id=? ORDER BY position DESC LIMIT 1', (project_id,)
+                ).fetchone()
+                if expected_previous != (latest['run_id'] if latest else None):
+                    raise Conflict('Project has changed; reload its versions before creating a new one')
+                if (
+                    parent_run_id is None
+                    or not db.execute('SELECT 1 FROM project_runs WHERE project_id=? AND run_id=?', (project_id, parent_run_id)).fetchone()
+                ):
+                    raise CrivoError('Choose a parent run from this project')
+                position = latest['position'] + 1 if latest else 1
             if db.execute('SELECT 1 FROM runs WHERE name=?', (name.strip(),)).fetchone():
                 raise sqlite3.IntegrityError('A run with this name already exists')
             db.execute('INSERT INTO runs VALUES(?,?,?,?,?)', (rid, name.strip(), stamp(), encode(snapshot), digest(snapshot)))
+            db.execute('INSERT INTO project_runs VALUES(?,?,?,?)', (rid, project_id, position, parent_run_id))
             self.event(db, rid, 'run_created', {'config_hash': digest(snapshot)})
         return self.run(rid)
 
     def runs(self):
         with self.connect() as db:
-            return [unpack(r, 'snapshot') for r in db.execute('SELECT * FROM runs ORDER BY created DESC')]
+            return [
+                unpack(r, 'snapshot')
+                for r in db.execute(
+                    'SELECT r.*, pr.project_id, pr.position, pr.parent_run_id, p.name AS project_name '
+                    'FROM runs r JOIN project_runs pr ON pr.run_id=r.id JOIN projects p ON p.id=pr.project_id '
+                    'ORDER BY r.created DESC, r.id'
+                )
+            ]
 
     def run(self, rid):
         with self.connect() as db:
-            row = db.execute('SELECT * FROM runs WHERE id=?', (rid,)).fetchone()
+            row = db.execute(
+                'SELECT r.*, pr.project_id, pr.position, pr.parent_run_id, p.name AS project_name '
+                'FROM runs r JOIN project_runs pr ON pr.run_id=r.id JOIN projects p ON p.id=pr.project_id WHERE r.id=?',
+                (rid,),
+            ).fetchone()
         if not row:
             raise NotFound('Run not found')
         return unpack(row, 'snapshot')
+
+    def projects(self):
+        with self.connect() as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    'SELECT p.*, count(pr.run_id) AS run_count FROM projects p '
+                    'JOIN project_runs pr ON pr.project_id=p.id GROUP BY p.id ORDER BY p.created DESC, p.id'
+                )
+            ]
+
+    def project(self, project_id):
+        with self.connect() as db:
+            row = db.execute('SELECT * FROM projects WHERE id=?', (project_id,)).fetchone()
+        if not row:
+            raise NotFound('Project not found')
+        versions = sorted((r for r in self.runs() if r['project_id'] == project_id), key=lambda r: r['position'])
+        return {**dict(row), 'runs': versions, 'latest_run_id': versions[-1]['id'] if versions else None}
+
+    def rename_project(self, project_id, name, expected_previous):
+        name = required(name, 'name')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT name FROM projects WHERE id=?', (project_id,)).fetchone()
+            if not row:
+                raise NotFound('Project not found')
+            if row['name'] != expected_previous:
+                raise Conflict('Project name changed; reload before renaming')
+            db.execute('UPDATE projects SET name=? WHERE id=?', (name, project_id))
+            for run in db.execute('SELECT run_id FROM project_runs WHERE project_id=?', (project_id,)).fetchall():
+                self.event(
+                    db, run['run_id'], 'project_renamed', {'project_id': project_id, 'previous_name': expected_previous, 'name': name}
+                )
+        return self.project(project_id)
+
+    def consolidate_projects(self, project_id, expected_previous):
+        """Move complete project histories into one identity, with optimistic membership checks.
+
+        expected_previous maps every selected run ID to its current project ID and position.
+        Frozen runs, evidence and judgments are never edited by this operation.
+        """
+        if not isinstance(expected_previous, dict) or not expected_previous:
+            raise CrivoError('Supply the reviewed run membership map as expected_previous')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM projects WHERE id=?', (project_id,)).fetchone():
+                raise NotFound('Project not found')
+            rows = [dict(r) for r in db.execute('SELECT pr.*, r.created FROM project_runs pr JOIN runs r ON r.id=pr.run_id')]
+            selected = [r for r in rows if r['run_id'] in expected_previous]
+            actual = {r['run_id']: {'project_id': r['project_id'], 'position': r['position']} for r in selected}
+            if actual != expected_previous:
+                raise Conflict('Project membership changed; review the consolidation again')
+            sources = {r['project_id'] for r in selected} | {project_id}
+            if any(r['project_id'] in sources and r['run_id'] not in expected_previous for r in rows):
+                raise Conflict('Include every version of the selected projects; a version may have been added')
+            if sources == {project_id}:
+                return self.project(project_id)
+            # Preserve existing target positions; append whole source histories in chronological order.
+            position = max((r['position'] for r in selected if r['project_id'] == project_id), default=0)
+            moving = sorted(
+                (r for r in selected if r['project_id'] != project_id), key=lambda r: (r['created'], r['position'], r['run_id'])
+            )
+            for row in moving:
+                position += 1
+                db.execute('UPDATE project_runs SET project_id=?, position=? WHERE run_id=?', (project_id, position, row['run_id']))
+                self.event(
+                    db,
+                    row['run_id'],
+                    'project_consolidated',
+                    {
+                        'previous_project_id': row['project_id'],
+                        'previous_position': row['position'],
+                        'project_id': project_id,
+                        'position': position,
+                    },
+                )
+        return self.project(project_id)
 
     def import_records(self, rid, source, query, records, search_result=None):
         self.run(rid)

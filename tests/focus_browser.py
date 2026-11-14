@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import open_review, select_run
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -52,6 +53,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     base = f'http://127.0.0.1:{srv.server_port}'
     page.goto(base)
+    open_review(page)
     page.wait_for_selector('.record')
     page.locator('#codingStep').click()
     page.locator(f'[data-record="{a}"]').click()
@@ -116,7 +118,8 @@ with sync_playwright() as p:
     store.import_records(ta, 'fixture', '', json.loads((root / 'examples/records.json').read_text()))
     page.reload()
     page.wait_for_selector('.record')
-    page.select_option('#runs', ta)
+    select_run(page, ta)
+    open_review(page)
     page.wait_for_function("() => document.querySelector('[name=stage]')?.value === 'title_abstract'")
     page.locator('#focusToggle').click()
     assert page.locator('.abstract').is_visible()
