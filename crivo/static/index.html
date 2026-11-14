@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/protocol.css">
   <link rel="stylesheet" href="/search.css">
+  <link rel="stylesheet" href="/explorer.css">
 </head>
 <body data-view="screen">
   <header class="appbar">
@@ -17,6 +18,7 @@
     <nav id="appMenu" class="workspace-nav" aria-label="Workspace navigation">
       <button data-view="overview">Overview</button>
       <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
+      <button data-view="explorer">Explorer</button>
       <details id="workspaceTools" class="workspace-tools">
         <summary>Tools</summary>
         <div class="tools-panel">
@@ -47,6 +49,7 @@
         <option value="pending">Unreviewed</option>
       </select>
       <small id="queueSummary" class="muted"></small>
+      <button type="button" id="queueExplorer" class="link-button">Explore all records →</button>
     </div>
     <div id="recordList"></div>
   </aside>
@@ -99,6 +102,14 @@
       </div>
     </section>
 
+    <section id="explorer" class="view hidden" aria-label="Explorer">
+      <div class="section-title"><h2>Explorer</h2><span id="explorerCount" class="muted" aria-live="polite"></span></div>
+      <p class="muted">Every record in this run, including hidden and duplicate ones. Filters never change decisions.</p>
+      <div id="explorerControls" class="explore-controls"></div>
+      <div class="explore-actions"><button type="button" id="clearExplorer" class="outline">Clear filters</button><button type="button" id="exportExplorer" class="outline">Export CSV</button></div>
+      <div id="explorerTable" class="table-wrap"></div>
+    </section>
+
     <section id="protocol" class="view hidden">
       <div class="collection-nav" aria-label="Research planning"><button class="active" data-collection-view="protocol" aria-current="page">Research plan</button><button class="outline" data-collection-view="search">Search & results</button></div>
       <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new run</button></div>
@@ -111,6 +122,7 @@
       <div class="step-banner" data-banner="dedupe"></div>
       <div class="section-title"><h2>Deduplication</h2><button id="scan">Preview matches</button></div>
       <p>Exact DOI or exact title + year without conflicting DOIs can be linked. Similar titles require review. Original records and annotations are always preserved.</p>
+      <div id="priorDedupe"></div>
       <div id="dedupeResult"></div>
       <button id="applyDedupe" class="hidden">Apply exact matches</button>
       <h3>Linked duplicates</h3>
@@ -183,5 +195,6 @@
   <script src="/app.js"></script>
   <script src="/protocol.js"></script>
   <script src="/search.js"></script>
+  <script src="/explorer.js"></script>
 </body>
 </html>

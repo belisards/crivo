@@ -58,6 +58,11 @@ def parser():
     p.add_argument('file')
     p.add_argument('--source', required=True)
     p.add_argument('--note', default='')
+    p = command('prior-dedupe', 'Document deduplication done before an import (never links records)', run=True)
+    p.add_argument('import_id')
+    p.add_argument('--before', type=int, required=True, help='source records before deduplication')
+    p.add_argument('--after', type=int, required=True, help='unique records after deduplication')
+    p.add_argument('--method', default='', help='how duplicates were identified')
     command('filters', 'List keyword filters of a run', run=True)
     p = command('filter', 'Preview (or --apply) a post-search keyword filter', run=True)
     p.add_argument('--name', required=True)
@@ -101,6 +106,9 @@ def execute(store, args):
         case 'attach':
             with open(args.file, 'rb') as file:
                 return store.attach_document(args.run, args.record, args.file, file.read(), args.source, args.note)
+        case 'prior-dedupe':
+            prior = {'before': args.before, 'after': args.after, 'method': args.method}
+            return store.record_prior_deduplication(args.run, args.import_id, prior)
         case 'filters':
             return store.filters(args.run)
         case 'filter':
