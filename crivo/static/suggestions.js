@@ -18,7 +18,7 @@ window.SUGGESTIONS_PT_PATTERNS = [
 
 window.SuggestionsUI = (() => {
   const el = id => document.getElementById(id);
-  const ELIG = {retain: 'Retain', exclude: 'Exclude', uncertain: 'Unsure'};
+  const ELIG = {retain: 'Retain', context: 'Context', exclude: 'Exclude', uncertain: 'Unsure'};
   const STAGES = {title_abstract: 'Title/abstract', full_text: 'Full-text coding'};
   let skipped = [];
   let busy = false;
@@ -29,7 +29,7 @@ window.SuggestionsUI = (() => {
   }
   function latestId(s) {
     const history = s.data.target === 'annotation' ? s.record.annotations : s.record.eligibility;
-    return history.at(-1)?.id ?? null;
+    return (s.data.target === 'annotation' ? history.filter(a => a.data.stage === s.data.stage) : history).at(-1)?.id ?? null;
   }
   const stale = s => latestId(s) !== s.data.based_on;
   function queue() {
@@ -44,6 +44,7 @@ window.SuggestionsUI = (() => {
 
   function value(key, v, target) {
     if (v === null || v === undefined || v === '') return '<em>none</em>';
+    if (key === 'tags') return v.length ? v.map(tag => `<span class="tag">${esc(current.snapshot.method_snapshot.article_tags?.[tag] || tag)}</span>`).join(' ') : '<em>none</em>';
     if (key === 'decision') return `<span class="tag ${esc(v)}" ${target === 'eligibility' ? '' : 'data-no-translate'}>${esc(target === 'eligibility' ? ELIG[v] || v : v)}</span>`;
     if (key === 'exclusion_code') {
       const label = current.snapshot.method_snapshot.exclusion_codes?.[v];
@@ -57,6 +58,7 @@ window.SuggestionsUI = (() => {
     const list = [];
     if ('decision' in proposed) list.push(line('Decision', 'decision', before.decision, proposed.decision));
     if ('exclusion_code' in proposed) list.push(line('Exclusion reason', 'exclusion_code', before.exclusion_code, proposed.exclusion_code));
+    if ('tags' in proposed) list.push(line('Article tags', 'tags', before.tags, proposed.tags));
     for (const [field, to] of Object.entries(proposed.checks || {})) list.push(line(`<span data-no-translate>${esc(field)}</span>`, 'check', before.checks?.[field], to));
     return list.join('');
   }

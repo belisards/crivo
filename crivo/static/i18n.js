@@ -2,6 +2,28 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Results': 'Resultados',
+  'Co-occurrence map': 'Mapa de coocorrências', 'papers': 'artigos',
+  'Not enough coded dimensions to draw the map.': 'Não há dimensões codificadas suficientes para desenhar o mapa.',
+  'Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.': 'As conexões mostram artigos que compartilham duas categorias. Um artigo pode aparecer em várias conexões; as larguras não são aditivas nem causais. Passe o cursor para ver as contagens.',
+  'Co-occurrences between': 'Coocorrências entre',
+  'Answers are grouped as entered, ignoring letter case.': 'As respostas são agrupadas como foram informadas, sem distinguir maiúsculas de minúsculas.',
+  'Answers are split at': 'As respostas são separadas em', 'names are shown as entered.': 'os nomes aparecem como foram informados.',
+  'View connections and counts': 'Ver conexões e contagens',
+  'View individual answers': 'Ver respostas individuais', 'Results by question': 'Resultados por pergunta',
+  'Explore the answers for each dimension.': 'Explore as respostas de cada dimensão.',
+  'Add an article taxonomy to see results.': 'Adicione uma taxonomia de artigos para ver os resultados.',
+  'Latest coding per retained paper': 'Última codificação de cada artigo retido',
+  'retained papers coded with this version': 'artigos retidos codificados nesta versão',
+  'human codings': 'codificações humanas',
+  'agent codings — review needed': 'codificações de agentes — precisam de revisão',
+  'Show codings': 'Mostrar codificações', 'All codings': 'Todas as codificações',
+  'Human': 'Humana', 'Agent': 'Agente', 'answered': 'respostas', 'Untitled': 'Sem título',
+  'Agent codings are pre-fills and may require review. Counts use answered papers as the denominator.': 'As codificações de agentes são pré-preenchimentos e podem precisar de revisão. Os percentuais usam os artigos respondidos como denominador.',
+  'Multiple answers allowed; percentages may add up to more than 100%.': 'Permite várias respostas; os percentuais podem somar mais de 100%.',
+  'Answers are listed individually and are not counted.': 'As respostas são apresentadas individualmente e não são contabilizadas.',
+  'No answers yet.': 'Ainda não há respostas.',
+
   'Article taxonomy': 'Taxonomia do artigo', 'Coded from': 'Codificado a partir de', 'Abstract only': 'Somente o resumo',
   'Evidence': 'Evidência', 'Quote, in the original wording': 'Trecho, na redação original', 'Not reported': 'Não relatado',
   'Unclear': 'Pouco claro', 'Coding history': 'Histórico de codificação', 'Save coding': 'Salvar codificação', 'Answer at least one taxonomy field.': 'Responda ao menos um campo da taxonomia.',

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/protocol.css">
   <link rel="stylesheet" href="/search.css">
   <link rel="stylesheet" href="/explorer.css">
+  <link rel="stylesheet" href="/results.css">
   <link rel="stylesheet" href="/suggestions.css">
 </head>
 <body data-view="screen">
@@ -20,6 +21,7 @@
       <button data-view="overview">Overview</button>
       <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
       <button data-view="explorer">Explorer</button>
+      <button data-view="results">Results</button>
       <button data-view="suggestions">Suggestions<span id="suggestionCount" class="step-count"></span></button>
       <details id="workspaceTools" class="workspace-tools">
         <summary>Tools</summary>
@@ -108,6 +110,10 @@
       <div id="explorerControls" class="explore-controls"></div>
       <div class="explore-actions"><button type="button" id="clearExplorer" class="outline">Clear filters</button><button type="button" id="exportExplorer" class="outline">Export CSV</button></div>
       <div id="explorerTable" class="table-wrap"></div>
+    </section>
+
+    <section id="results" class="view hidden" aria-label="Results">
+      <div id="resultsContent"></div>
     </section>
 
     <section id="suggestions" class="view hidden" aria-label="Suggestions">
@@ -206,6 +212,7 @@
   <script src="/protocol.js"></script>
   <script src="/search.js"></script>
   <script src="/explorer.js"></script>
+  <script src="/results.js"></script>
   <script src="/suggestions.js"></script>
 </body>
 </html>

@@ -187,10 +187,10 @@ def validate_eligibility(data, method):
 
 
 # What a change suggestion may replace, and which fields of the judgment it builds on carry over.
-CHANGE_FIELDS = {'annotation': ('decision', 'exclusion_code', 'checks'), 'eligibility': ('decision', 'exclusion_code')}
+CHANGE_FIELDS = {'annotation': ('decision', 'exclusion_code', 'checks', 'tags'), 'eligibility': ('decision', 'exclusion_code', 'tags')}
 CARRIED = {
-    'annotation': ('stage', 'decision', 'exclusion_code', 'quote', 'checks'),
-    'eligibility': ('decision', 'exclusion_code', 'quote', 'location'),
+    'annotation': ('stage', 'decision', 'exclusion_code', 'quote', 'checks', 'tags'),
+    'eligibility': ('decision', 'exclusion_code', 'quote', 'location', 'tags'),
 }
 
 
@@ -567,9 +567,12 @@ class Store:
             raise CrivoError('checks must be a non-empty object')
         sid = uuid.uuid4().hex
         with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
             if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
                 raise NotFound('Record not found in this run')
             based_on, base = self.latest_judgments(db, record_id, target, data.get('stage'))
+            if 'expected_previous' in data and data['expected_previous'] != based_on:
+                raise Conflict('The judgment changed before this suggestion was queued')
             proposed = proposal(data, base)
             checked = {**proposed, 'reviewer': 'check', 'rationale': 'check'}
             if target == 'annotation':

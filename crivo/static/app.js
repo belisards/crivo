@@ -198,7 +198,7 @@ function view(name) {
 // /runs/RUN/SECTION, where the screening section is `screen` (or `eligibility` / `coding`
 // for full-text runs) and may end with /RECORD. Other views keep the current URL.
 
-const SECTIONS = ['overview', 'explorer', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
+const SECTIONS = ['overview', 'explorer', 'results', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
 
 function routePath() {
   if (section !== 'screen') return `/runs/${current.id}/${section}`;
@@ -383,6 +383,7 @@ async function refresh(runId = current?.id) {
 }
 
 function render() {
+  window.ResultsUI?.render();
   window.ProtocolUI?.render();
   renderSearch();
   renderFlow();
