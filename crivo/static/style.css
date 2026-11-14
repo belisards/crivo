@@ -914,3 +914,9 @@ a.button { display: inline-block; border-radius: 6px; background: var(--green); 
 }
 #reviewStage:empty { display: none; }
 body[data-view="screen"] #question { display: none; }
+
+/* Article type is independent of the review decision. */
+.article-tags{display:flex;flex-wrap:wrap;gap:10px 20px;border:1px solid var(--line,#cdd7cd);border-radius:10px;padding:12px;margin:14px 0}
+.article-tags label{display:flex;align-items:center;gap:7px;font-size:14px}
+.article-tags input[type=checkbox]{width:auto;margin:0}
+.tag.context{background:#e8e3f5;color:#51447a}

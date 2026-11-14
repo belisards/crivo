@@ -33,9 +33,37 @@ SCOPING = {
 }
 
 
+ARTICLE_TAGS = {
+    'literature_review': 'Literature review',
+    'systematic_review_meta_analysis': 'Systematic review / meta-analysis',
+    'conceptual_theoretical': 'Conceptual / theoretical',
+    'methodological': 'Methodological',
+    'background_definitions': 'Background / definitions',
+}
+
+SCOPING_VIDEO = {
+    **SCOPING,
+    'id': 'scoping_video',
+    'version': '0.16.0',
+    'name': 'Video UGC review · taxonomy 0.16',
+    'eligibility_decisions': ['retain', 'context', 'exclude', 'uncertain'],
+    'article_tags': ARTICLE_TAGS,
+    'exclusion_codes': {
+        'E01': 'Recommendation mechanism not substantively studied',
+        'E02': 'Proposed, simulated or offline system only',
+        'E03': 'Recommended object outside video UGC scope',
+        'E04': 'Platform or distribution environment outside scope',
+        'E05': 'Political exposure outside scope',
+        'E06': 'No eligible original empirical analysis',
+        'E07': 'Ineligible publication type or status',
+        'E08': 'Full-text language outside EN/PT/ES',
+    },
+}
+
+
 class Registry:
     def __init__(self):
-        self.methods = {'scoping': SCOPING}
+        self.methods = {'scoping': SCOPING, 'scoping_video': SCOPING_VIDEO}
         from .openalex import OpenAlex
 
         self.search = {'openalex': OpenAlex()}

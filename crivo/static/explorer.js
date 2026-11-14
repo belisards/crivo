@@ -21,12 +21,12 @@ window.EXPLORER_PT_PATTERNS = [
 ];
 
 window.ExplorerUI = (() => {
-  const blank = {q: '', queue: '', ta: '', elig: '', code: '', text: '', ai: '', origin: '', from: '', to: ''};
+  const blank = {tag: '', q: '', queue: '', ta: '', elig: '', code: '', text: '', ai: '', origin: '', from: '', to: ''};
   let state = {...blank};
   let sort = {key: 'title', dir: 1};
   let runId = null;
   const el = id => document.getElementById(id);
-  const ELIG = {retain: 'Retain', exclude: 'Exclude', uncertain: 'Unsure'};
+  const ELIG = {retain: 'Retain', exclude: 'Exclude', uncertain: 'Unsure', context: 'Keep for context'};
 
   function queueOf(r) {
     if (r.duplicate_of) return 'duplicate';
@@ -46,6 +46,7 @@ window.ExplorerUI = (() => {
     return {
       record: r, id: r.id, title: r.data.title || '', year: Number(r.data.year) || null,
       queue: queueOf(r), ta: lastOf(r, 'title_abstract')?.decision || '',
+      tags: (e || lastOf(r, 'title_abstract') || {}).tags || [],
       elig: e?.decision || '', code: e?.decision === 'exclude' ? e.exclusion_code || '' : '',
       coded: !!lastOf(r, 'full_text'), text: r.documents.length > 0, ai: aiOf(r),
       aiDecision: suggestionOf(r)?.data.decision || '',
@@ -61,6 +62,7 @@ window.ExplorerUI = (() => {
     if (s.queue && x.queue !== s.queue) return false;
     if (s.ta && (s.ta === '-' ? x.ta : x.ta !== s.ta)) return false;
     if (s.elig && (s.elig === '-' ? x.elig : x.elig !== s.elig)) return false;
+    if (s.tag && !x.tags.includes(s.tag)) return false;
     if (s.code && x.code !== s.code) return false;
     if (s.text && x.text !== (s.text === 'with')) return false;
     if (s.ai && (s.ai === 'any' ? x.ai === 'none' : x.ai !== s.ai)) return false;
@@ -94,6 +96,7 @@ window.ExplorerUI = (() => {
       ${has('ta') ? select('ta', 'Title/abstract', [...distinct(rows, 'ta').map(d => [d, d]), ['-', 'Not decided']]) : ''}
       ${full ? select('elig', 'Eligibility', [...Object.entries(ELIG), ['-', 'Not decided']]) : ''}
       ${has('code') ? select('code', 'Exclusion reason', distinct(rows, 'code').map(c => [c, `${c} · ${codes[c] || ''}`])) : ''}
+      ${select('tag', 'Article tags', Object.entries(articleTagLabels))}
       ${select('text', 'Full text', [['with', 'Attached'], ['without', 'Missing']])}
       ${rows.some(x => x.ai !== 'none') ? select('ai', 'AI note', [['disagrees', 'Disagrees with decision'], ['agrees', 'Agrees with decision'], ['any', 'Has a note']]) : ''}
       ${distinct(rows, 'origin').length > 1 ? select('origin', 'Origin', distinct(rows, 'origin').map(o => [o, o])) : ''}
@@ -114,7 +117,7 @@ window.ExplorerUI = (() => {
     const columns = [['title', 'Title'], ['year', 'Year'], ['queue', 'Queue'],
       ...(all.some(x => x.ta) ? [['ta', 'Title/abstract']] : []),
       ...(full ? [['elig', 'Eligibility'], ['coded', 'Coding']] : []),
-      ['text', 'Full text'], ...(all.some(x => x.ai !== 'none') ? [['ai', 'AI note']] : [])];
+      ['text', 'Full text'], ['tags', 'Article tags'], ...(all.some(x => x.ai !== 'none') ? [['ai', 'AI note']] : [])];
     const head = columns.map(([key, label]) => `<th aria-sort="${sort.key === key ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="sort" data-sort="${key}" aria-label="Sort by ${label}">${label}${sort.key === key ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('');
     const cell = (x, key) => {
       switch (key) {
@@ -124,6 +127,7 @@ window.ExplorerUI = (() => {
         case 'ta': return x.ta ? `<span class="tag ${esc(x.ta)}" data-no-translate>${esc(x.ta)}</span>` : '—';
         case 'elig': return x.elig ? `<span class="tag ${esc(x.elig)}">${ELIG[x.elig]}</span>${x.code ? ` <span class="tag" data-no-translate>${esc(x.code)}</span>` : ''}` : '—';
         case 'coded': return x.coded ? 'Coded' : '—';
+        case 'tags': return x.tags.map(tag => `<span class="tag">${esc(articleTagLabels[tag] || tag)}</span>`).join(' ');
         case 'text': return x.text ? 'Attached' : '—';
         case 'ai': return x.ai === 'none' ? '—' : `<span class="tag ai">${ELIG[x.aiDecision] || esc(x.aiDecision)}</span>${x.ai === 'disagrees' ? ' <span class="tag excluir">≠</span>' : ''}`;
       }
@@ -141,8 +145,8 @@ window.ExplorerUI = (() => {
 
   function csv() {
     const quote = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [['id', 'title', 'year', 'doi', 'origin', 'queue', 'title_abstract', 'eligibility', 'exclusion_code', 'coded', 'full_text', 'ai_suggestion']]
-      .concat(shown.map(x => [x.id, x.title, x.year, x.record.data.doi, x.origin, x.queue, x.ta, x.elig, x.code, x.coded, x.text, x.aiDecision]));
+    const lines = [['id', 'title', 'year', 'doi', 'origin', 'queue', 'title_abstract', 'eligibility', 'exclusion_code', 'coded', 'full_text', 'ai_suggestion', 'tags']]
+      .concat(shown.map(x => [x.id, x.title, x.year, x.record.data.doi, x.origin, x.queue, x.ta, x.elig, x.code, x.coded, x.text, x.aiDecision, x.tags.join('; ')]));
     const blob = new Blob([lines.map(line => line.map(quote).join(',')).join('\n')], {type: 'text/csv;charset=utf-8'});
     const link = Object.assign(document.createElement('a'), {href: URL.createObjectURL(blob), download: `${current.name.replace(/[^\w.-]+/g, '_')}-explorer.csv`});
     link.click();
