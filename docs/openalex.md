@@ -6,10 +6,18 @@ per_page (1–100), max_pages (1–100), and max_results (1–10,000) safety bou
 Other provider parameters are rejected. No custom endpoint or embedded API key
 is accepted. This is keyword search, not semantic search or bulk harvesting.
 
-The connector reads `OPENALEX_API_KEY` only from the process environment and sends
-it in an Authorization header. Keys never enter provenance, request URLs or error
-messages. Set the variable before starting the local server. The application
-has no form that stores the key. Respect your OpenAlex account's own plan/budget;
+The connector sends an API key in an Authorization header. It uses a per-request
+key when the caller supplies one, otherwise `OPENALEX_API_KEY` from the process
+environment. The CLI and the local server use the environment only: set the
+variable before starting them. Core never stores keys. A hosting application may
+pass a per-request key (for example, one each user saves in their account) by
+overriding the handler's `search_credentials()` method, which returns
+`{'openalex': key}`; `Store.search(..., credentials=...)` accepts the same mapping.
+A request key takes precedence over the environment. Keys are stripped of
+surrounding whitespace; a key with control characters or line breaks is rejected.
+Keys never enter provenance, raw pages, events, exports, request URLs or error
+messages. Provenance records only `credential_source`: `request`, `environment`
+or `none`. Respect your OpenAlex account's own plan/budget;
 Crivo does not buy credits or enable a paid plan.
 
 ## Search fields

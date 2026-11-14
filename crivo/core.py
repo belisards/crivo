@@ -922,7 +922,8 @@ class Store:
             raise NotFound('Named query not found')
         return query
 
-    def search(self, rid, provider, query_name, count_only=False):
+    def search(self, rid, provider, query_name, count_only=False, credentials=None):
+        """Run or preview a frozen query. `credentials` (e.g. {'openalex': key}) is per-request and never stored."""
         run = self.run(rid)
         if provider not in self.registry.search:
             raise CrivoError('Search provider not installed')
@@ -937,8 +938,15 @@ class Store:
             # A preview: one request, no import, no event.
             if not callable(getattr(connector, 'count', None)):
                 raise CrivoError('This search provider has no count-only preview')
-            return {'count_only': True, 'run_id': rid, **connector.count(query, run['snapshot'])}
-        result = connector(query, run['snapshot'])
+            if getattr(connector, 'accepts_credentials', False):
+                preview = connector.count(query, run['snapshot'], credentials=credentials)
+            else:
+                preview = connector.count(query, run['snapshot'])
+            return {'count_only': True, 'run_id': rid, **preview}
+        if getattr(connector, 'accepts_credentials', False):
+            result = connector(query, run['snapshot'], credentials=credentials)
+        else:
+            result = connector(query, run['snapshot'])
         if isinstance(result, SearchResult):
             imported = self.import_records(rid, query['source'], query['query'], result.records, result)
             return {**imported, 'search': result.provenance}
