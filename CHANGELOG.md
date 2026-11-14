@@ -20,6 +20,8 @@ the JSON API; stored review data is always migrated forward, never rewritten.
   automated release publishing; keep monthly Dependabot updates for GitHub Actions.
 
 ### Added
+- Review method `scoping_ugc` 0.17.0: like `scoping_video`, but any user-generated content (videos, channels/accounts,
+  comments, posts) is in scope; E03 now means an object outside UGC. Frozen `scoping_video` runs keep their meaning.
 - Article taxonomy (schema migration 7): versioned, append-only taxonomies per run with single-choice,
   multiple-choice and text fields, plus *not reported* / *unclear* on every choice field. Detailed coding
   shows the taxonomy as chips with an optional quote and page per field and records whether it was coded

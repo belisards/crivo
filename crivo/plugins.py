@@ -60,10 +60,22 @@ SCOPING_VIDEO = {
     },
 }
 
+# Protocol 0.17: any user-generated content (videos, channels/accounts, comments, posts), not only videos.
+SCOPING_UGC = {
+    **SCOPING_VIDEO,
+    'id': 'scoping_ugc',
+    'version': '0.17.0',
+    'name': 'UGC review · taxonomy 0.17',
+    'exclusion_codes': {
+        **SCOPING_VIDEO['exclusion_codes'],
+        'E03': 'Recommended object outside UGC scope (ads, catalogues, friend suggestions)',
+    },
+}
+
 
 class Registry:
     def __init__(self):
-        self.methods = {'scoping': SCOPING, 'scoping_video': SCOPING_VIDEO}
+        self.methods = {'scoping': SCOPING, 'scoping_video': SCOPING_VIDEO, 'scoping_ugc': SCOPING_UGC}
         from .openalex import OpenAlex
 
         self.search = {'openalex': OpenAlex()}
