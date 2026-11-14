@@ -1,0 +1,28 @@
+FN Clarivate Analytics Web of Science
+VR 1.0
+PT J
+AU Silva, A
+   Souza, JP
+AF Silva, Ana
+   Souza, Joao Pedro
+TI Moderação de conteúdo em plataformas digitais: um
+   estudo exploratório
+SO REVISTA BRASILEIRA DE COMUNICACAO
+LA Portuguese
+DT Article
+AB Invented abstract that spans
+   two lines.
+PY 2023
+DI 10.1590/example.2023.001
+UT WOS:000600000000001
+ER
+
+PT J
+AU García, M
+TI Desinformación y redes sociales en América Latina
+SO COMUNICACION Y SOCIEDAD
+PY 2021
+UT SCIELO:S0102-69092021000100001
+ER
+
+EF

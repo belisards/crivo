@@ -1,0 +1,14 @@
+{
+  "records": [
+    {
+      "title": "Estudo sintético de importação",
+      "year": 2024,
+      "doi": "10.1234/example",
+      "custom": "kept"
+    },
+    {
+      "title": "Second synthetic record",
+      "authors": "Doe, J"
+    }
+  ]
+}
