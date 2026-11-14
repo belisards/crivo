@@ -11,6 +11,7 @@ let records = [];
 let selected = null;
 let keywordFilters = [];
 let collectionImports = [];
+let taxonomies = [];
 let searchBusy = false;
 let refreshVersion = 0;
 let creatingRun = false;
@@ -292,6 +293,7 @@ function stageLabel(name) {
 // Latest judgment in the run's active stage (or overall when the run has none).
 function latest(record) {
   if (eligibilityMode()) return eligibilityOf(record);
+  if (codingMode() && activeTaxonomy()) return record.codings?.at(-1);
   return record.annotations.filter(a => !stage() || a.data.stage === stage()).at(-1);
 }
 
@@ -369,11 +371,12 @@ async function refresh(runId = current?.id) {
   const nextRun = nextRuns.find(r => r.id === runId) || nextRuns[0] || null;
   const data = nextRun ? await Promise.all([
     api(`runs/${nextRun.id}/records`), api(`runs/${nextRun.id}/filters`), api(`runs/${nextRun.id}/imports`),
-  ]) : [[], [], []];
+    api(`runs/${nextRun.id}/taxonomies`),
+  ]) : [[], [], [], []];
   if (requestVersion !== refreshVersion) return;
   runs = nextRuns;
   current = nextRun;
-  [records, keywordFilters, collectionImports] = data;
+  [records, keywordFilters, collectionImports, taxonomies] = data;
   $('#runs').innerHTML = runs.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('');
   if (current) $('#runs').value = current.id;
   render();
@@ -486,7 +489,7 @@ function pipeline() {
   if (full) {
     const decided = active.filter(r => ['retain', 'context', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length;
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
-    const coded = retained.filter(r => lastOf(r, 'full_text')).length;
+    const coded = retained.filter(isCoded).length;
     const recheck = active.filter(toRecheck).length;
     steps.push(
       {id: 'screen', view: 'screen', reviewStep: 'eligibility', title: 'Full-text eligibility', progress: [decided, active.length], recheck,
@@ -609,7 +612,7 @@ function renderFunnel() {
   if (stage() === 'full_text') {
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
     rows.push(['Eligibility decided', active.filter(r => ['retain', 'context', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length, 'flowbar'],
-      ['Retained for coding', retained.length, 'retain'], ['Coded', retained.filter(r => lastOf(r, 'full_text')).length, 'retain']);
+      ['Retained for coding', retained.length, 'retain'], ['Coded', retained.filter(isCoded).length, 'retain']);
   } else {
     const screened = active.filter(r => lastOf(r, stage() || 'title_abstract'));
     rows.push(['Screened', screened.length, 'flowbar'], ['Advancing', screened.filter(r => ['avancar', 'incerto'].includes(lastOf(r, stage() || 'title_abstract').decision)).length, 'retain']);
@@ -846,6 +849,59 @@ const CODING_SKIPS = ['period'];
 function codingMode() { return stage() === 'full_text' && reviewStep === 'coding'; }
 function formFields(method) { return codingMode() ? method.fields.filter(f => !CODING_SKIPS.includes(f)) : method.fields; }
 
+// The article taxonomy replaces the screening sheet in detailed coding once the run has one.
+const MISSING_VALUES = {not_reported: 'Not reported', unclear: 'Unclear'};
+function activeTaxonomy() { return taxonomies.at(-1); }
+function isCoded(record) { return !!(record.codings?.length || lastOf(record, 'full_text')); }
+
+function taxonomyForm(record, taxonomy, data) {
+  const answers = data.taxonomy_id ? data.values || {} : {};
+  const basis = data.basis || (record.documents.length ? 'full_text' : 'abstract');
+  const chip = (type, name, value, label, checked) =>
+    `<label class="chip"><input type="${type}" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+  const field = f => {
+    const answer = answers[f.id] || {};
+    const chosen = f.type === 'multi' ? answer.values || [] : [answer.value];
+    const input = f.type === 'text'
+      ? `<input name="tax_text_${esc(f.id)}" value="${esc(answer.text || '')}" aria-label="${esc(f.label)}">`
+      : `<div class="chips">${[...f.values, ...Object.entries(MISSING_VALUES)].map(([value, label]) =>
+        chip(f.type === 'multi' ? 'checkbox' : 'radio', `tax_${f.id}`, value, label, chosen.includes(value))).join('')}</div>`;
+    const evidence = answer.quote || answer.location;
+    return `<fieldset class="tax-field"><legend data-no-translate>${esc(f.label)}</legend>${f.help ? `<small class="muted" data-no-translate>${esc(f.help)}</small>` : ''}${input}
+      <details class="tax-evidence" ${evidence ? 'open' : ''}><summary>Evidence</summary>
+        <textarea name="tax_quote_${esc(f.id)}" rows="2" placeholder="Quote, in the original wording">${esc(answer.quote || '')}</textarea>
+        <input name="tax_location_${esc(f.id)}" value="${esc(answer.location || '')}" placeholder="Page / section"></details></fieldset>`;
+  };
+  return `
+    <form id="annotationForm" data-kind="taxonomy" class="taxonomy-form">
+      <h3>Article taxonomy <small class="muted" data-no-translate>v${esc(taxonomy.definition.version)}</small></h3>
+      <fieldset class="tax-field"><legend>Coded from</legend><div class="chips">
+        ${chip('radio', 'basis', 'full_text', 'Full text', basis === 'full_text')}${chip('radio', 'basis', 'abstract', 'Abstract only', basis === 'abstract')}</div></fieldset>
+      ${taxonomy.definition.fields.map(field).join('')}
+      <label>Notes<textarea name="summary" rows="2">${esc(data.summary || '')}</textarea></label>
+      <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label></details>
+      <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button>Save coding</button><button name="advance" value="next" class="outline">Save & next</button></div></div>
+    </form>`;
+}
+
+function codingPayload(form, record, taxonomy) {
+  const values = {};
+  for (const f of taxonomy.definition.fields) {
+    const checked = [...form.querySelectorAll(`input[name="tax_${CSS.escape(f.id)}"]:checked`)].map(input => input.value);
+    const typed = form.elements[`tax_text_${f.id}`]?.value.trim();
+    const answer = f.type === 'text' ? (typed ? {text: typed} : null) : !checked.length ? null : f.type === 'multi' ? {values: checked} : {value: checked[0]};
+    if (!answer) continue;
+    const quote = form.elements[`tax_quote_${f.id}`].value.trim();
+    const location = form.elements[`tax_location_${f.id}`].value.trim();
+    values[f.id] = {...answer, ...(quote && {quote}), ...(location && {location})};
+  }
+  if (!Object.keys(values).length) throw Error(translateText('Answer at least one taxonomy field.'));
+  return {
+    taxonomy_id: taxonomy.id, values, basis: form.elements.basis.value, summary: form.elements.summary.value.trim(),
+    reviewer: form.elements.reviewer.value, actor_type: 'human', expected_previous: record.codings?.at(-1)?.id || null,
+  };
+}
+
 function assessmentForm(record, method, data) {
   const coding = codingMode();
   const decisions = coding ? method.decisions.filter(d => d !== 'excluir') : method.decisions;
@@ -895,7 +951,8 @@ function renderPaper() {
     ${fullTextSection(record)}
     ${filterSection(record)}
     </section><section class="assessment-pane" aria-label="Assessment"><p class="mobile-paper-title" data-no-translate>${esc(record.data.title)}</p>
-    ${isEligibility ? eligibilityForm(record, method, data) : assessmentForm(record, method, data)}
+    ${isEligibility ? eligibilityForm(record, method, data) : codingMode() && activeTaxonomy() ? taxonomyForm(record, activeTaxonomy(), data) : assessmentForm(record, method, data)}
+    ${record.codings?.length ? `<details><summary>Coding history (${record.codings.length})</summary>${record.codings.slice().reverse().map(c => `<p><strong>${esc(c.data.reviewer)}</strong> (${esc(c.data.actor_type)}) · ${esc(c.created)}</p><pre>${esc(JSON.stringify(c.data.values, null, 2))}</pre>`).join('')}</details>` : ''}
     <details><summary>Eligibility history (${record.eligibility?.length || 0})</summary>${(record.eligibility || []).slice().reverse().map(a => `<p><strong>${esc(eligibilityLabels[a.data.decision])}</strong> · ${esc(a.data.reviewer)} · ${esc(a.created)}</p><pre>${esc(JSON.stringify(a.data, null, 2))}</pre>`).join('') || '<p>No decisions yet.</p>'}</details>
     <details><summary>Decision history (${record.annotations.length})</summary>${record.annotations.slice().reverse().map(a => `
       <p><strong>${esc(a.data.decision)}</strong> · ${esc(a.data.reviewer)} (${esc(a.data.actor_type)}) · ${esc(a.created)}</p>
@@ -913,6 +970,15 @@ function renderPaper() {
     }
   };
   document.querySelectorAll('[data-eligibility]').forEach(b => { b.onclick = () => chooseEligibility(b.dataset.eligibility); });
+  // Not reported / unclear exclude the field's other values, and the reverse.
+  $('#annotationForm').onchange = event => {
+    const box = event.target;
+    if (box.type !== 'checkbox' || !box.name.startsWith('tax_') || !box.checked) return;
+    const missing = box.value in MISSING_VALUES;
+    box.form.querySelectorAll(`input[name="${CSS.escape(box.name)}"]:checked`).forEach(other => {
+      if (other !== box && (missing || other.value in MISSING_VALUES)) other.checked = false;
+    });
+  };
   $('#annotationForm').onsubmit = safe(async event => {
     event.preventDefault();
     if (saving) return;
@@ -937,12 +1003,15 @@ function renderPaper() {
     annotation.expected_previous = previous?.id || null;
     annotation.actor_type = 'human';
     annotation.tags = [...event.target.querySelectorAll('input[name=tags]:checked')].map(input => input.value);
+    const [endpoint, body] = event.target.dataset.kind === 'taxonomy'
+      ? ['code', {record_id: record.id, coding: codingPayload(event.target, record, activeTaxonomy())}]
+      : [isEligibility ? 'eligibility' : 'annotate', isEligibility ? {record_id: record.id, review: annotation} : {record_id: record.id, annotation}];
     saving = true;
     const controls = [...event.target.elements].map(el => [el, el.disabled]);
     controls.forEach(([el]) => { el.disabled = true; });
     renderNavigation();
     try {
-      await api(`runs/${current.id}/${isEligibility ? 'eligibility' : 'annotate'}`, isEligibility ? {record_id: record.id, review: annotation} : {record_id: record.id, annotation});
+      await api(`runs/${current.id}/${endpoint}`, body);
       dirty = false;
       if (advance && next) { selected = next; pushNext = true; }
       await refresh();

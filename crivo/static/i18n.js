@@ -2,6 +2,9 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Article taxonomy': 'Taxonomia do artigo', 'Coded from': 'Codificado a partir de', 'Abstract only': 'Somente o resumo',
+  'Evidence': 'Evidência', 'Quote, in the original wording': 'Trecho, na redação original', 'Not reported': 'Não relatado',
+  'Unclear': 'Pouco claro', 'Coding history': 'Histórico de codificação', 'Save coding': 'Salvar codificação', 'Answer at least one taxonomy field.': 'Responda ao menos um campo da taxonomia.',
   'Optional; preserve the original wording': 'Opcional; preserve o texto original',
   'Keep for context': 'Manter como contexto',
   'Kept for context': 'Mantidos como contexto',

@@ -48,7 +48,7 @@ window.ExplorerUI = (() => {
       queue: queueOf(r), ta: lastOf(r, 'title_abstract')?.decision || '',
       tags: (e || lastOf(r, 'title_abstract') || {}).tags || [],
       elig: e?.decision || '', code: e?.decision === 'exclude' ? e.exclusion_code || '' : '',
-      coded: !!lastOf(r, 'full_text'), text: r.documents.length > 0, ai: aiOf(r),
+      coded: isCoded(r), text: r.documents.length > 0, ai: aiOf(r),
       aiDecision: suggestionOf(r)?.data.decision || '',
       origin: r.data.origin || r.sources.map(s => s.source).filter((s, i, all) => all.indexOf(s) === i).join(', '),
       haystack: [r.data.title, r.data.abstract, r.data.authors, r.data.doi, r.data.venue,
