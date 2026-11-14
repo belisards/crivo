@@ -1,5 +1,7 @@
 /* Structured editing is a projection of the complete protocol, never a replacement. */
 window.PROTOCOL_PT = {
+  'AI assistance': 'Assistência de IA', 'Copilot': 'Copiloto', 'Peer review (coming later)': 'Revisão independente (em breve)',
+  'Humans and AI work on the same annotation history; each contribution keeps its author.': 'Pessoas e IA trabalham no mesmo histórico de anotações; cada contribuição mantém sua autoria.',
   'Search filter': 'Filtro de busca', 'Sort order': 'Ordenação', 'Maximum records': 'Máximo de registros', 'Maximum pages': 'Máximo de páginas', 'Records per page': 'Registros por página', 'Collection options': 'Opções de coleta', 'Strategy names must be unique and nonempty.': 'Os nomes das estratégias devem ser únicos e não vazios.',
   'Title and abstract': 'Título e resumo', 'Full text': 'Texto completo',
   'Protocol version': 'Versão do protocolo', 'Research question': 'Pergunta de pesquisa',
@@ -72,6 +74,8 @@ window.ProtocolUI = (() => {
     const pcc = object(draft.pcc) ? draft.pcc : {};
     $p('#protocolEditorFields').innerHTML = `<div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}
       <label><span>Review stage</span><select data-field="active_stage"><option value="">Method default</option>${stageOptions.map(s => `<option value="${esc(s)}" ${s === draft.active_stage ? 'selected' : ''}>${esc(({title_abstract: 'Title and abstract', full_text: 'Full text'})[s] || s)}</option>`).join('')}</select></label></div>
+      <label><span>AI assistance</span><select data-field="ai_assistance"><option value="copilot">Copilot</option><option value="peer_review" disabled>Peer review (coming later)</option></select></label>
+      <p class="muted">Humans and AI work on the same annotation history; each contribution keeps its author.</p>
       ${field('Research question', draft.question, 'question', true)}
       <section><h3>Scope (PCC)</h3><div class="protocol-form-grid">${['population', 'concept', 'context'].map(key => field(key[0].toUpperCase() + key.slice(1), pretty(pcc[key]) ?? '', `pcc.${key}`, true)).join('')}</div></section>
       <section><h3>Eligibility criteria</h3><p class="muted">Nested values use JSON to preserve their structure.</p><div id="protocolCriteria"></div><button type="button" id="addCriterion" class="outline">Add criterion</button></section>
@@ -186,6 +190,7 @@ window.ProtocolUI = (() => {
     const config = current.snapshot;
     const pairs = values => Object.entries(object(values) ? values : {}).map(([key, value]) => `<div class="protocol-fact"><dt data-no-translate>${esc(key)}</dt><dd data-no-translate>${esc(pretty(value))}</dd></div>`).join('');
     root.innerHTML = `<div class="protocol-question"><span class="eyebrow">Research question</span><h3 data-no-translate>${esc(config.question || '')}</h3><p><span>Protocol version</span> <strong data-no-translate>${esc(config.version || '')}</strong></p></div><div class="protocol-summary-grid"><section class="panel"><h3>Scope (PCC)</h3><dl>${pairs(config.pcc) || '<p>Not specified</p>'}</dl></section><section class="panel"><h3>Eligibility criteria</h3><dl>${pairs(config.criteria) || '<p>No criteria defined.</p>'}</dl></section></div><h3>Search strategies</h3><div class="protocol-strategies">${(config.queries || []).map((query, i) => `<article class="panel strategy-card"><h4 data-no-translate>${esc(query.name)}</h4><p data-no-translate>${esc(query.source)}${query.language ? ` · ${esc(query.language)}` : ''}</p><pre class="strategy-terms" data-no-translate>${esc(query.query)}</pre>${query.parameters === undefined ? '' : `<details><summary>Parameters (JSON)</summary><pre data-no-translate>${esc(JSON.stringify(query.parameters, null, 2))}</pre></details>`}<button type="button" class="outline" data-open-strategy="${i}">Use this strategy</button></article>`).join('') || '<p>No search strategies defined.</p>'}</div>`;
+    root.insertAdjacentHTML('afterbegin', '<p><strong>AI assistance:</strong> Copilot</p>');
     root.querySelectorAll('[data-open-strategy]').forEach(button => button.onclick = () => window.openSearchStrategy?.(config.queries[Number(button.dataset.openStrategy)].name));
   }
   return {mount, open, read, render, isDirty: () => mounted && fingerprint() !== baseline, mayClose: () => !mounted || fingerprint() === baseline || confirm(tr('Discard this protocol draft?'))};

@@ -40,6 +40,28 @@ class Workflow(unittest.TestCase):
             self.store.create_run('pilot', self.config)
         self.assertNotEqual(self.store.create_run('revised', self.config)['hash'], frozen['hash'])
 
+    def test_ai_assistance_defaults_to_copilot_and_peer_review_is_unavailable(self):
+        self.assertEqual(self.store.run(self.run)['snapshot']['ai_assistance'], 'copilot')
+        with self.assertRaisesRegex(ValueError, 'peer review'):
+            self.store.create_run('unsupported', {**self.config, 'ai_assistance': 'peer_review'})
+        with self.assertRaises(ValueError):
+            self.store.create_run('invalid', {**self.config, 'ai_assistance': 'other'})
+
+    def test_copilot_shares_history_and_preserves_authors(self):
+        self.load()
+        record = self.store.records(self.run)[0]['id']
+        base = {'stage': 'title_abstract', 'decision': 'incerto', 'rationale': 'Needs review'}
+        agent = self.store.annotate(
+            self.run, record, {**base, 'reviewer': 'agent/model-v1', 'actor_type': 'agent', 'expected_previous': None}
+        )
+        with self.assertRaisesRegex(ValueError, 'reload'):
+            self.store.annotate(self.run, record, {**base, 'reviewer': 'Alice', 'expected_previous': None})
+        self.store.annotate(self.run, record, {**base, 'reviewer': 'Alice', 'expected_previous': agent['id']})
+        history = self.store.records(self.run)[0]['annotations']
+        self.assertEqual(
+            [(a['data']['reviewer'], a['data']['actor_type']) for a in history], [('agent/model-v1', 'agent'), ('Alice', 'human')]
+        )
+
     def test_dedupe_preserves_raw_and_provenance(self):
         self.load()
         self.store.import_records(self.run, 'another source', 'query 2', self.sample)

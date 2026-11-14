@@ -102,6 +102,8 @@ def required(value, name):
 def validate_config(config, registry):
     if not isinstance(config, dict):
         raise CrivoError('config must be an object')
+    if config.get('ai_assistance', 'copilot') != 'copilot':
+        raise CrivoError('Only copilot AI assistance is available; peer review is not yet supported')
     for key in ('version', 'question'):
         required(config.get(key), key)
     if not isinstance(config.get('criteria'), dict) or not config['criteria']:
@@ -255,7 +257,7 @@ class Store:
     def create_run(self, name, config):
         required(name, 'name')
         method = validate_config(config, self.registry)
-        snapshot = json.loads(encode({**config, 'method': method['id'], 'method_snapshot': method}))
+        snapshot = json.loads(encode({'ai_assistance': 'copilot', **config, 'method': method['id'], 'method_snapshot': method}))
         rid = uuid.uuid4().hex
         with self.connect() as db:
             if db.execute('SELECT 1 FROM runs WHERE name=?', (name.strip(),)).fetchone():
