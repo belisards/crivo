@@ -1,0 +1,30 @@
+.explore-controls { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:0 12px; padding:16px 20px 18px; border:1px solid var(--line); border-radius:12px; background:white; }
+.explore-controls .explore-search { grid-column:1 / -1; }
+.explore-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.explore-table th { white-space:nowrap; }
+.explore-table .sort { padding:0; border:0; background:none; color:inherit; font:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer; }
+.explore-table tbody tr { cursor:pointer; }
+.explore-table tbody tr:hover { background:var(--wash); }
+.explore-table .col-title { min-width:280px; }
+body[data-view="explorer"] .run-header { margin-bottom:0; }
+body[data-view="explorer"] .run-header #question { display:none; }
+.explore-table .col-title strong { display:block; font-size:13px; line-height:1.45; }
+.explore-table .col-title small { display:block; margin-top:2px; overflow-wrap:anywhere; }
+.explore-table td:not(.col-title) { white-space:nowrap; }
+#explorer .table-wrap { border:1px solid var(--line); border-radius:12px; background:white; }
+.link-button { margin-top:6px; padding:0; border:0; background:none; color:var(--green); font-size:12px; font-weight:600; text-align:left; cursor:pointer; }
+.link-button:hover { text-decoration:underline; }
+.prior-dedupe { margin:16px 0; }
+.prior-dedupe p { margin:6px 0; }
+@media(max-width:760px) {
+ .explore-controls { grid-template-columns:1fr 1fr; padding:12px 14px; }
+ .explore-actions button { flex:1; min-height:44px; }
+ .explore-table thead { display:none; }
+ .explore-table, .explore-table tbody, .explore-table tr, .explore-table td { display:block; width:100%; }
+ .explore-table tr { padding:12px 14px; border-bottom:1px solid var(--line); }
+ .explore-table td { display:flex; justify-content:space-between; gap:12px; padding:3px 0; border:0; white-space:normal; }
+ .explore-table td::before { content:attr(data-label); color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.5px; }
+ .explore-table .col-title { display:block; min-width:0; margin-bottom:6px; }
+ .explore-table .col-title::before, .explore-table .col-open::before { content:none; }
+ .explore-table .col-open button { width:100%; min-height:44px; margin-top:6px; }
+}

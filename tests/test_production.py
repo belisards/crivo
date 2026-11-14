@@ -50,6 +50,27 @@ class Storage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'newer than this Crivo'):
             Store(self.path, Registry())
 
+    def test_prior_deduplication_is_documented_without_touching_records(self):
+        store = Store(self.path, Registry())
+        run = store.create_run('pilot', json.loads((ROOT / 'examples/protocol.json').read_text()))['id']
+        iid = store.import_records(run, 'upstream', '', [{'title': 'A study'}, {'title': 'Another'}])['import_id']
+        before = store.records(run)
+        for bad in (
+            {'before': 5, 'after': 6},
+            {'before': '5', 'after': 2},
+            {'before': True, 'after': 0},
+            {'before': 5, 'after': 2, 'method': 3},
+        ):
+            with self.assertRaises(ValueError):
+                store.record_prior_deduplication(run, iid, bad)
+        with self.assertRaises(NotFound):
+            store.record_prior_deduplication(run, 'missing', {'before': 5, 'after': 2})
+        entry = store.record_prior_deduplication(run, iid, {'before': 672, 'after': 462, 'method': ' DOI or title + year '})
+        self.assertEqual(entry['removed'], 210)
+        listed = store.collection_imports(run)[0]['prior_deduplication']
+        self.assertEqual(listed, {'before': 672, 'after': 462, 'removed': 210, 'method': 'DOI or title + year'})
+        self.assertEqual(store.records(run), before)
+
     def test_backup_copies_database_and_documents(self):
         store = Store(self.path, Registry())
         run = store.create_run('pilot', json.loads((ROOT / 'examples/protocol.json').read_text()))['id']
@@ -137,6 +158,7 @@ class HTTPStatus(unittest.TestCase):
             '/runs/abc123/eligibility/0f9e',
             '/runs/abc123/coding',
             '/runs/abc123/overview',
+            '/runs/abc123/explorer',
             '/runs/abc123/protocol',
             '/runs/abc123/duplicates',
             '/runs/abc123/filters',
@@ -161,6 +183,8 @@ class HTTPStatus(unittest.TestCase):
         self.assertEqual(self.raw('/api/runs')[:2], (200, 'application/json'))
         self.assertEqual(self.raw('/health')[:2], (200, 'application/json'))
         self.assertTrue(self.raw('/app.js')[1].startswith('text/javascript'))
+        self.assertTrue(self.raw('/explorer.js')[1].startswith('text/javascript'))
+        self.assertTrue(self.raw('/explorer.css')[1].startswith('text/css'))
 
 
 class CommandLine(unittest.TestCase):

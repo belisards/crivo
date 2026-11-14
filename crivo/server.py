@@ -27,12 +27,14 @@ STATIC_FILES = {
     '/protocol.css': 'protocol.css',
     '/search.js': 'search.js',
     '/search.css': 'search.css',
+    '/explorer.js': 'explorer.js',
+    '/explorer.css': 'explorer.css',
     '/i18n.js': 'i18n.js',
     '/logo.svg': 'logo.svg',
 }
 # Interface paths that load the single-page app, which then restores the section from the URL.
 SPA_ROUTE = re.compile(
-    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|search|protocol|duplicates|filters|import))?)/?'
+    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|search|protocol|duplicates|filters|import))?)/?'
 )
 log = logging.getLogger('crivo.server')
 

@@ -186,7 +186,7 @@ function view(name) {
 // /runs/RUN/SECTION, where the screening section is `screen` (or `eligibility` / `coding`
 // for full-text runs) and may end with /RECORD. Other views keep the current URL.
 
-const SECTIONS = ['overview', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
+const SECTIONS = ['overview', 'explorer', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
 
 function routePath() {
   if (section !== 'screen') return `/runs/${current.id}/${section}`;
@@ -406,6 +406,7 @@ function render() {
   renderPaper();
   renderDuplicates();
   renderFilters();
+  window.ExplorerUI?.render();
   syncNav();
   syncURL();
 }
@@ -449,6 +450,7 @@ function pipeline() {
   const unique = records.filter(r => !r.duplicate_of);
   const active = unique.filter(r => !r.filtered_out);
   const linked = records.length - unique.length;
+  const prior = priorDeduplication();
   const hidden = unique.length - active.length;
   const imports = collectionImports.length;
   const filtersOn = keywordFilters.filter(f => f.active).length;
@@ -462,8 +464,9 @@ function pipeline() {
       status: has ? 'done' : 'next', number: records.length, unit: 'records',
       detail: has ? plural(imports, 'import', 'imports') + ' with provenance' : 'Search OpenAlex or import a JSON file',
       about: 'Search a source or import an export. Every source record is kept.'},
-    {id: 'dedupe', view: 'duplicates', title: 'Deduplicate', status: has ? 'open' : 'waiting', number: linked, unit: 'linked',
-      detail: has ? `${unique.length} unique records` : 'After records arrive',
+    {id: 'dedupe', view: 'duplicates', title: 'Deduplicate', status: linked || prior.length ? 'done' : has ? 'open' : 'waiting',
+      number: linked + prior.reduce((sum, p) => sum + p.removed, 0), unit: prior.length ? 'removed' : 'linked',
+      detail: !has ? 'After records arrive' : prior.length ? `${prior.reduce((sum, p) => sum + p.removed, 0)} before import · ${linked} linked here · ${unique.length} unique records` : `${unique.length} unique records`,
       about: 'Link exact duplicates. Originals and their decisions stay.'},
     {id: 'filter', view: 'filters', title: 'Keyword filters', status: has ? 'open' : 'waiting', number: hidden, unit: 'hidden',
       detail: filtersOn ? plural(filtersOn, 'active filter', 'active filters') : 'Optional · no filter active',
@@ -597,10 +600,17 @@ function bars(rows, total) {
     <div class="bar-row"><span class="bar-label">${esc(label)}</span><span class="bar-track"><span class="bar ${esc(kind)}" data-width="${Math.max(percent(n, total), n ? 2 : 0)}"></span></span><strong>${n}</strong></div>`).join('')}</div>` : '<p class="muted">Nothing yet.</p>';
 }
 
+// Deduplication documented for imports, done before the records reached this run.
+function priorDeduplication() {
+  return collectionImports.map(i => i.prior_deduplication && {...i.prior_deduplication, source: i.source, received: i.received}).filter(Boolean);
+}
+
 function renderFunnel() {
   const unique = records.filter(r => !r.duplicate_of);
   const active = unique.filter(r => !r.filtered_out);
-  const rows = [['Imported', records.length], ['After deduplication', unique.length], ['In the review queue', active.length, 'flowbar']];
+  const prior = priorDeduplication();
+  const before = prior.reduce((sum, p) => sum + p.before, 0);
+  const rows = [...(prior.length ? [['Found before import', before], ['Unique before import', prior.reduce((sum, p) => sum + p.after, 0)]] : []), ['Imported', records.length], ['After deduplication', unique.length], ['In the review queue', active.length, 'flowbar']];
   if (stage() === 'full_text') {
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
     rows.push(['Eligibility decided', active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length, 'flowbar'],
@@ -609,7 +619,7 @@ function renderFunnel() {
     const screened = active.filter(r => lastOf(r, stage() || 'title_abstract'));
     rows.push(['Screened', screened.length, 'flowbar'], ['Advancing', screened.filter(r => ['avancar', 'incerto'].includes(lastOf(r, stage() || 'title_abstract').decision)).length, 'retain']);
   }
-  $('#funnel').innerHTML = records.length ? bars(rows, records.length) : '<p class="muted">Collect records to see how they flow through the review.</p>';
+  $('#funnel').innerHTML = records.length ? bars(rows, Math.max(records.length, before)) : '<p class="muted">Collect records to see how they flow through the review.</p>';
 }
 
 function renderBreakdown() {
@@ -947,6 +957,11 @@ function renderPaper() {
 
 function renderDuplicates() {
   const title = id => records.find(r => r.id === id)?.data.title;
+  const prior = priorDeduplication();
+  $('#priorDedupe').innerHTML = prior.length ? `<div class="panel prior-dedupe"><h3>Deduplicated before import</h3>${prior.map(p => `
+    <p><strong>${p.before} → ${p.after}</strong> · <span>${p.removed} duplicates removed</span> · <span data-no-translate>${esc(p.source)}</span> (${p.received} imported)</p>
+    ${p.method ? `<p class="muted" data-no-translate>${esc(p.method)}</p>` : ''}`).join('')}
+    <p class="muted">Done outside Crivo before the import; documented here, not repeated. Use Preview matches to check for duplicates inside this run.</p></div>` : '';
   $('#duplicateList').innerHTML = records.filter(r => r.duplicate_of).map(r => `
     <div class="duplicate">
       <button data-restore="${r.id}" class="outline">Restore</button>
@@ -1109,6 +1124,7 @@ $('#eligibilityStep').onclick = () => switchReviewStep('eligibility');
 $('#codingStep').onclick = () => switchReviewStep('coding');
 $('#sidebarToggle').onclick = () => toggleSidebar(!queueHidden());
 $('#queueClose').onclick = () => toggleSidebar(true);
+$('#queueExplorer').onclick = () => view('explorer');
 try { document.body.classList.toggle('sidebar-hidden', !!localStorage.getItem('crivo-sidebar-hidden')); } catch { /* private mode */ }
 syncSidebarToggle();
 matchMedia('(max-width:760px)').addEventListener('change', syncSidebarToggle);

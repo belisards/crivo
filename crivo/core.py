@@ -236,6 +236,24 @@ class Store:
             self.event(db, rid, 'import', {'import_id': iid, 'added': added, 'received': len(records)})
         return {'import_id': iid, 'added': added, 'received': len(records)}
 
+    def record_prior_deduplication(self, rid, import_id, data):
+        """Document deduplication done before an import; it never links or changes records."""
+        self.run(rid)
+        if not isinstance(data, dict):
+            raise CrivoError('Prior deduplication must be an object')
+        before, after = data.get('before'), data.get('after')
+        if not all(isinstance(n, int) and not isinstance(n, bool) for n in (before, after)) or not 0 <= after <= before:
+            raise CrivoError('before and after must be whole numbers with 0 <= after <= before')
+        method = data.get('method', '')
+        if not isinstance(method, str):
+            raise CrivoError('method must be text')
+        entry = {'import_id': import_id, 'before': before, 'after': after, 'removed': before - after, 'method': method.strip()}
+        with self.connect() as db:
+            if not db.execute('SELECT 1 FROM imports WHERE id=? AND run_id=?', (import_id, rid)).fetchone():
+                raise NotFound('Import not found')
+            self.event(db, rid, 'prior_deduplication', entry)
+        return entry
+
     def collection_imports(self, rid):
         """Read collection history without loading records or exposing provider payloads."""
         self.run(rid)
@@ -254,10 +272,13 @@ class Store:
                 ]
                 for row in rows:
                     row.pop('raw')
-            added = {}
-            for event in db.execute("SELECT data FROM events WHERE run_id=? AND kind='import' ORDER BY id", (rid,)):
+            added, prior = {}, {}
+            kinds = "('import','prior_deduplication')"
+            for event in db.execute(f'SELECT kind,data FROM events WHERE run_id=? AND kind IN {kinds} ORDER BY id', (rid,)):
                 data = json.loads(event['data'])
-                if 'import_id' in data:
+                if event['kind'] == 'prior_deduplication':
+                    prior[data['import_id']] = {k: v for k, v in data.items() if k != 'import_id'}
+                elif 'import_id' in data:
                     added[data['import_id']] = data.get('added')
             record_ids = defaultdict(dict)
             for row in db.execute(
@@ -278,6 +299,7 @@ class Store:
         result = []
         for row in rows:
             item = {**dict(row), 'added': added.get(row['id']), 'record_ids': list(record_ids[row['id']])}
+            item['prior_deduplication'] = prior.get(row['id'])
             if row['id'] in search:
                 item['search'] = {key: search[row['id']][key] for key in search_fields if key in search[row['id']]}
             result.append(item)
