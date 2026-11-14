@@ -2,6 +2,11 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'Workspace navigation': 'Navegação do espaço de trabalho',
+  'Review': 'Revisar',
+  'Tools': 'Ferramentas',
+  'Prepare your review': 'Preparar sua revisão',
+  'Filters': 'Filtros',
   'Open the paper source': 'Abrir a fonte do artigo',
   'Hide sidebar': 'Ocultar barra lateral',
   'Show sidebar': 'Mostrar barra lateral',

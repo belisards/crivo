@@ -143,15 +143,18 @@ function safe(fn) {
 }
 
 function showView(name) {
+  $('#workspaceTools').open = false;
   section = name;
   document.body.dataset.view = name;
   document.querySelectorAll('.view').forEach(el => el.classList.toggle('hidden', el.id !== name));
   syncNav();
+  window.dispatchEvent(new CustomEvent('crivo:view', {detail: {section: name}}));
 }
 
 function syncNav() {
+  $('#workspaceTools').classList.toggle('active', ['protocol', 'search', 'import', 'duplicates', 'filters'].includes(section));
   const full = stage() === 'full_text';
-  document.querySelectorAll('nav button').forEach(el => {
+  document.querySelectorAll('#appMenu button[data-view]').forEach(el => {
     const step = el.dataset.reviewStep;
     const onScreen = section === 'screen' && step && (!full || step === reviewStep);
     el.classList.toggle('active', step ? onScreen : el.dataset.view === section);
@@ -220,6 +223,7 @@ function setQueueFilters(query, status) {
 
 // Restores run, section, review step and paper from the address bar.
 async function applyRoute(initial = false) {
+  if (await window.crivoApplyRoute?.(initial)) return;
   const route = parseRoute(location.pathname);
   if (initial || (route.run && route.run !== current?.id)) {
     if (!initial) resetRunState();
@@ -510,9 +514,7 @@ const STATUS_LABELS = {done: 'Done', next: 'Up next', open: 'Available', waiting
 
 function renderFlow() {
   const steps = pipeline();
-  const full = stage() === 'full_text';
-  $('[data-flow=coding]').classList.toggle('hidden', !full);
-  $('#screenNavLabel').textContent = full ? 'Eligibility' : 'Screen';
+  $('#screenNavLabel').textContent = 'Review';
   for (const step of steps) {
     const el = $(`nav [data-flow=${step.id}]`);
     if (!el) continue;
@@ -1038,7 +1040,7 @@ $('#runs').onchange = safe(async event => {
   await refresh();
 });
 
-document.querySelectorAll('nav button').forEach(button => {
+document.querySelectorAll('#appMenu button[data-view]').forEach(button => {
   button.onclick = () => {
     if (!current) { view(button.dataset.view || 'screen'); return; }
     const step = button.dataset.reviewStep;
@@ -1074,8 +1076,15 @@ try { document.body.classList.toggle('sidebar-hidden', !!localStorage.getItem('c
 syncSidebarToggle();
 matchMedia('(max-width:760px)').addEventListener('change', syncSidebarToggle);
 document.addEventListener('click', event => {
+  if (!event.target.closest('#workspaceTools') || event.target.closest('#newRun, #export')) $('#workspaceTools').open = false;
   if (document.body.classList.contains('queue-open') && !event.target.closest('.queue, #sidebarToggle, #mobileQueue')) toggleSidebar(true);
   if (document.body.classList.contains('menu-open') && (!event.target.closest('.appbar') || event.target.closest('nav button, .appbar-tools button, #export'))) toggleMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && $('#workspaceTools').open) {
+    $('#workspaceTools').open = false;
+    $('#workspaceTools summary').focus();
+  }
 });
 $('#menuToggle').onclick = () => toggleMenu(!document.body.classList.contains('menu-open'));
 $('#mobileQueue').onclick = () => toggleSidebar(false);
@@ -1201,6 +1210,10 @@ document.addEventListener('keydown', event => {
 });
 
 (async () => {
+  // Let downstream scripts register route extensions before resolving the initial URL.
+  if (document.readyState === 'loading') {
+    await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}));
+  }
   try {
     fetch('/health').then(r => r.json()).then(h => { $('#version').textContent = 'v' + h.version; }).catch(() => {});
     methods = await api('methods');

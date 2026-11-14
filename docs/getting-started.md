@@ -14,10 +14,14 @@ Or run it from a clone without installing anything: `python -m crivo serve`.
 Open <http://127.0.0.1:8765>. Your workspace lives in `.workspace/crivo.sqlite`
 in the current folder; use `crivo --db PATH ...` to keep it elsewhere.
 
+The header has three destinations: **Overview** for progress, **Review** for
+reading and decisions, and **Tools** for setup, searches, imports, filters and
+exports. On a phone, open the menu to reach these destinations.
+
 ## 2. Create a run
 
 A **run** is one version of your review: question, eligibility criteria, search
-queries and screening method, frozen when you create it. Click **Create a run**,
+queries and screening method, frozen when you create it. Open **Tools → Create a run**,
 name it (e.g. *Pilot · November*) and paste [`examples/protocol.json`](../examples/protocol.json).
 
 Changing your mind later is expected: use **Revise as a new run** on the
@@ -91,7 +95,7 @@ retrieval gap, not an exclusion.
 
 ## 8. Export and back up
 
-**Export this run** downloads everything: the frozen protocol, raw imports,
+**Tools → Export this run** downloads everything: the frozen protocol, raw imports,
 records, every decision and the audit log. For a restorable copy of the whole
 workspace, run `crivo backup backups/2026-11-08.sqlite` (see
 [Data and backups](data-and-backups.md)).

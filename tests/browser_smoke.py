@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.server_port}/app')
+            page.locator('#workspaceTools summary').click()
             page.locator('#newRun').click()
             page.locator('#runForm [name=name]').fill('Browser verification')
             page.locator('#config').fill((ROOT / 'examples/protocol.json').read_text())
@@ -42,6 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_role('status').filter(has_text='Assessment saved').wait_for()
             page.reload()
             page.get_by_text('Decision history (1)', exact=True).wait_for()
+            page.locator('#workspaceTools summary').click()
             page.locator('nav [data-view=duplicates]').click()
             page.get_by_role('button', name='Preview matches').click()
             page.get_by_role('heading', name='1 exact matches · 0 candidates').wait_for()
@@ -49,6 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_role('button', name='Restore', exact=True).wait_for()
             page.get_by_role('button', name='Restore', exact=True).click()
             page.get_by_role('status').filter(has_text='Duplicate link removed').wait_for()
+            page.locator('#workspaceTools summary').click()
             page.locator('nav [data-view=protocol]').click()
             page.get_by_role('button', name='Revise as a new run').click()
             revised = json.loads(page.locator('#config').input_value())

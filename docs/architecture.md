@@ -66,6 +66,11 @@ Origin/JSON checks happen before POST extension routes are called.
 The browser interface is plain JavaScript with no build step. Downstream pages may
 call the globals `$`, `esc`, `api`, `safe`, `view` and `notice`, and may define
 `EXTRA_PT` (a string map) before `i18n.js` loads to add Portuguese translations.
+For application-owned pages, define `window.crivoApplyRoute(initial)` to handle
+the current URL and return true when handled. The core calls this hook before
+restoring its review routes. The `crivo:view` window event exposes the active
+section in `event.detail.section` so applications can keep their navigation in
+sync without competing browser-history handlers.
 
 The local `serve()` always binds to 127.0.0.1. A downstream service owns any other
 binding, authentication, sessions, proxy trust and deployment policy. The private

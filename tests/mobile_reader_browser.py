@@ -52,6 +52,8 @@ with sync_playwright() as p:
     assert not page.locator('nav').is_visible() and not page.locator('#sidebarToggle').is_visible()
     page.locator('#menuToggle').click()
     assert page.locator('#menuToggle').get_attribute('aria-expanded') == 'true'
+    assert not page.locator('nav button[data-view=filters]').is_visible()
+    page.locator('#workspaceTools summary').click()
     assert page.locator('nav button[data-view=filters]').is_visible() and page.locator('#export').is_visible()
     assert page.locator('nav button[data-view=filters]').bounding_box()['height'] >= 44
     page.keyboard.press('Escape')

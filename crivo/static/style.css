@@ -797,20 +797,13 @@ article .abstract { font-size: 16px; line-height: 1.85; max-width: 78ch; }
   #runForm > button { width: 100%; min-height: 46px; }
 }
 
-/* The workflow stepper: numbered steps joined by a rule, each carrying its status and count. */
+/* Workflow status indicators shared by the overview and review navigation. */
 :root { --amber: #c58a35; --amber-wash: #fff0ca; --done-wash: #dcece0; }
-.flow-nav { gap: 16px; align-items: center; order: 3; flex-basis: 100%; padding-top: 6px; border-top: 1px solid #dfe5da; }
-.flow-nav > * { position: relative; flex-shrink: 0; }
-.flow-nav > :not(:first-child)::before { content: ''; position: absolute; left: -13px; top: 50%; width: 10px; border-top: 1px solid #b8c4ba; }
-.flow-nav button { display: inline-flex; align-items: center; gap: 6px; }
-.flow-group { display: inline-flex; align-items: center; gap: 2px; }
-.flow-group > .step-num { margin-right: 3px; }
-.flow-or { font-size: 10px; color: var(--muted); padding: 0 1px; }
+.step-num { margin-right: 3px; }
 .step-num {
   display: inline-grid; place-items: center; flex-shrink: 0; width: 19px; height: 19px; border-radius: 50%;
   border: 1.5px solid #b8c4ba; background: #fff; color: var(--muted); font: 700 10px/1 system-ui, sans-serif;
 }
-.flow-home .step-num { border: 0; background: none; font-size: 15px; color: var(--green); }
 [data-status="done"] .step-num { background: var(--green); border-color: var(--green); color: #fff; }
 [data-status="next"] .step-num { background: var(--amber-wash); border-color: var(--amber); color: #7a5410; }
 .step-count { font: 600 10px/1 system-ui, sans-serif; padding: 3px 6px; border-radius: 10px; background: #fff; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -889,11 +882,6 @@ a.button { display: inline-block; border-radius: 6px; background: var(--green); 
   .flow-step:not(:last-child)::after { display: none; }
 }
 @media(max-width:760px) {
-  .flow-nav > ::before { display: none; }
-  .menu-open .appbar > nav.flow-nav { grid-template-columns: 1fr 1fr; }
-  .menu-open .flow-group { grid-column: 1 / -1; display: flex; gap: 6px; }
-  .menu-open .flow-group button { flex: 1; }
-  .menu-open .flow-home { grid-column: 1 / -1; }
   .menu-open nav button { gap: 8px; }
   .next-step { flex-direction: column; align-items: stretch; padding: 18px; }
   .next-step > button, .next-step > .button { min-height: 46px; text-align: center; }
@@ -926,3 +914,23 @@ a.button { display: inline-block; border-radius: 6px; background: var(--green); 
 .ai-decision { font-size: 14px; }
 .ai-note blockquote { margin: 10px 0 0; padding: 8px 12px; border-left: 2px solid #b8c4ba; background: #fff; font: 14px/1.6 Georgia, serif; white-space: pre-wrap; }
 .ai-note .muted { font-size: 11px; }
+
+/* Keep everyday navigation visible and setup actions in a compact disclosure. */
+.workspace-nav { align-items: center; gap: 6px; overflow: visible; }
+.workspace-nav > button { display: inline-flex; align-items: center; gap: 8px; }
+.workspace-tools { position: relative; border: 0; padding: 0; }
+.workspace-tools > summary { cursor: pointer; padding: 10px 12px; border-radius: 7px; color: #5e726b; font-size: 13px; font-weight: 600; }
+.workspace-tools[open] > summary, .workspace-tools.active > summary { background: #dce7da; color: #254f41; }
+.workspace-tools > summary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.tools-panel { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; display: grid; gap: 4px; width: 240px; padding: 12px; background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 36px #20382b24; }
+.tools-heading { padding: 6px 9px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.tools-panel button, .tools-panel #export { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 38px; padding: 10px; text-align: left; border-radius: 6px; font-size: 13px; text-decoration: none; }
+.tools-panel button:hover, .tools-panel #export:hover { background: #eef1e9; }
+.tools-divider { border-top: 1px solid var(--line); margin: 6px 0; }
+@media(max-width:760px) {
+  .workspace-tools { grid-column: 1 / -1; }
+  .workspace-tools > summary { min-height: 46px; display: list-item; box-sizing: border-box; padding: 14px 12px; background: white; border: 1px solid var(--line); }
+  .tools-panel { position: static; width: auto; margin-top: 6px; box-shadow: none; grid-template-columns: 1fr 1fr; }
+  .tools-heading, .tools-divider { grid-column: 1 / -1; }
+  .tools-panel #export { min-height: 46px; white-space: normal; line-height: 1.3; }
+}

@@ -7,6 +7,14 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 
 ## [0.5.0] - Unreleased
 
+### Changed
+- Reduce the workspace header to Overview, Review and a collapsible Tools menu.
+  Keep preparation and export actions together, with full-text review steps in
+  the review toolbar. Downstream applications can register their own UI routes.
+- Simplify CI to one Linux/Python 3.13 job for lint, formatting, unit tests and CLI
+  smoke checks. Browser and package checks remain available locally. Remove
+  automated release publishing; keep monthly Dependabot updates for GitHub Actions.
+
 ### Added
 - Agent suggestions (schema migration 5): append-only eligibility advice from an agent (`actor_type=agent`),
   stored beside and never replacing human decisions. `Store.suggest`, `POST /api/runs/RUN/suggest`

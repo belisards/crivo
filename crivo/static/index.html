@@ -12,19 +12,26 @@
     <a class="brand" href="/" aria-label="Crivo">⬡ <span>Crivo</span></a>
     <select id="runs" aria-label="Active run"></select>
     <button id="menuToggle" class="outline icon-button" aria-expanded="false" aria-controls="appMenu" aria-label="Menu">☰</button>
-    <nav id="appMenu" class="flow-nav" aria-label="Review workflow">
-      <button data-view="overview" class="flow-home"><span class="step-num" aria-hidden="true">◎</span><span class="step-label">Overview</span></button>
-      <button data-view="protocol" data-flow="protocol"><span class="step-num">1</span><span class="step-label">Protocol</span></button>
-      <div class="flow-group" data-flow="collect"><span class="step-num">2</span><button data-view="search"><span class="step-label">Search</span></button><span class="flow-or">or</span><button data-view="import"><span class="step-label">Import</span><span class="step-count"></span></button></div>
-      <button data-view="duplicates" data-flow="dedupe"><span class="step-num">3</span><span class="step-label">Deduplicate</span><span class="step-count"></span></button>
-      <button data-view="filters" data-flow="filter"><span class="step-num">4</span><span class="step-label">Filter</span><span class="step-count"></span></button>
-      <button data-view="screen" data-review-step="eligibility" data-flow="screen"><span class="step-num">5</span><span class="step-label" id="screenNavLabel">Screen</span><span class="step-count"></span></button>
-      <button data-review-step="coding" data-flow="coding" class="hidden"><span class="step-num">6</span><span class="step-label">Code</span><span class="step-count"></span></button>
+    <nav id="appMenu" class="workspace-nav" aria-label="Workspace navigation">
+      <button data-view="overview">Overview</button>
+      <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
+      <details id="workspaceTools" class="workspace-tools">
+        <summary>Tools</summary>
+        <div class="tools-panel">
+          <span class="tools-heading">Prepare your review</span>
+          <button data-view="protocol" data-flow="protocol">Protocol</button>
+          <button data-view="search">Search</button>
+          <button data-view="import">Import<span class="step-count"></span></button>
+          <button data-view="duplicates" data-flow="dedupe">Deduplicate<span class="step-count"></span></button>
+          <button data-view="filters" data-flow="filter">Filters<span class="step-count"></span></button>
+          <div class="tools-divider"></div>
+          <button id="newRun">＋ Create a run</button>
+          <a id="export" href="#">Export this run ↗</a>
+        </div>
+      </details>
     </nav>
     <div class="appbar-tools">
       <button class="outline" data-language>Português</button>
-      <button id="newRun" class="outline">＋ Create a run</button>
-      <a id="export" href="#">Export this run ↗</a>
     </div>
   </header>
 

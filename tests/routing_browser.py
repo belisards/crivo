@@ -64,6 +64,7 @@ with sync_playwright() as p:
 
     page.locator(f'[data-record="{ids[4]}"]').click()
     assert path(page) == f'/runs/{run}/screen/{ids[4]}'
+    page.locator('#workspaceTools summary').click()
     page.locator('nav [data-view=protocol]').click()
     assert path(page) == f'/runs/{run}/protocol'
     assert page.locator('#protocol').is_visible()

@@ -46,7 +46,8 @@ Set `CHROMIUM=/path/to/chromium` if the browser is not at `/usr/bin/chromium`.
 
 1. Move *Unreleased* entries to a new version section in `CHANGELOG.md`.
 2. Bump `__version__` in `crivo/__init__.py`.
-3. Tag `vX.Y.Z` and push the tag. The release workflow builds, checks and
-   publishes the wheel and sdist to a GitHub release.
+3. If a distribution is needed, run `python -m build` and
+   `python -m twine check --strict dist/*` locally. Releases are manual; pushing a
+   tag does not publish anything.
 
 By contributing you agree that your contributions are licensed under the MIT License.
