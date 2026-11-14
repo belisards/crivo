@@ -34,11 +34,11 @@ with tempfile.TemporaryDirectory() as tmp:
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
             page.goto(f'http://127.0.0.1:{server.server_port}/')
-            page.get_by_role('button', name='＋ Create a run').click()
+            page.locator('#newRun').click()
             page.locator('#runForm [name=name]').fill('OpenAlex UI fixture')
             page.get_by_role('button', name='Create run', exact=True).click()
             page.get_by_role('heading', name='OpenAlex UI fixture').wait_for()
-            page.get_by_role('button', name='⌕ Search OpenAlex').click()
+            page.locator('nav [data-view=search]').click()
             page.get_by_role('button', name='Run search & import').click()
             page.locator('#searchStatus').filter(has_text='1 records retrieved').wait_for()
             exported = store.export(store.runs()[0]['id'])

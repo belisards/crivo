@@ -23,6 +23,10 @@ recs = store.records(run)
 a, b = recs[0]['id'], recs[1]['id']
 store.annotate(run, a, {'stage': 'title_abstract', 'decision': 'avancar', 'reviewer': 'R', 'rationale': 'TA ok', 'expected_previous': None})
 store.attach_document(run, a, 'A.pdf', b'%PDF-1.4 x', 'test')
+for rec in store.records(run):
+    store.review_eligibility(
+        run, rec['id'], {'decision': 'retain', 'reviewer': 'fixture', 'rationale': 'Eligibility fixture', 'expected_previous': None}
+    )
 srv = ThreadingHTTPServer(('127.0.0.1', 0), handler(store))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 errs = []
@@ -32,6 +36,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(f'http://127.0.0.1:{srv.server_port}/')
     pg.wait_for_selector('.record')
+    pg.locator('#codingStep').click()
     stats = pg.locator('#stats').inner_text()
     print('STATS', stats.replace(chr(10), ' '))
     assert 'Awaiting full-text review' in stats and 'Title/abstract screened' in stats
@@ -39,6 +44,7 @@ with sync_playwright() as p:
     print('LIST', first.replace('\n', ' | '))
     assert 'PENDING' in first.upper(), first
     pg.locator(f'[data-record="{a}"]').click()
+    pg.locator('.document-links > summary').click()
     paper = pg.locator('#paper').inner_text()
     assert 'A.pdf' in paper and 'Earlier stages: T/A → avancar' in paper, paper
     assert pg.locator('select[name=stage]').input_value() == 'full_text'
@@ -61,7 +67,7 @@ with sync_playwright() as p:
     pg.select_option('select[name=exclusion_code]', 'E09')
     pg.fill('textarea[name=rationale]', 'Text in German')
     pg.fill('textarea[name=quote]', 'Einleitung')
-    pg.click('#annotationForm button')
+    pg.get_by_role('button', name='Save assessment', exact=True).click()
     pg.locator('#notice', has_text='saved').wait_for()
     pg.locator(f'[data-record="{b}"]').click()
     pg.locator('.record').first.click()

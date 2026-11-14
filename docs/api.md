@@ -34,6 +34,10 @@ Cross-origin requests and unexpected `Host` headers are rejected. Errors return
 | POST | /api/runs/RUN/filters/toggle | `{filter_id, active}` → switch a filter off or on |
 | GET | /api/runs/RUN/export | schema_version, run, records, imports, events |
 
+Interface paths (`/`, `/app`, `/search`, `/runs/RUN[/SECTION[/RECORD]]`, see
+[Getting started](getting-started.md#6-screen)) return the HTML app for GET only;
+any other path outside `/api/` returns a JSON 404.
+
 Config requires string `version`, `question`, nonempty `criteria` object and
 `queries` array. Queries require `name`, `source`, `query`; additional filters,
 languages and date limits are retained. Method defaults to `scoping`.
@@ -95,3 +99,39 @@ crivo filter-toggle RUN FILTER off
 Every API operation has a JSON CLI equivalent (`crivo --help`). Output is JSON on
 stdout; failures print `{"error": ...}` on stderr and exit with status 1.
 `crivo backup DEST` and `crivo attach` are CLI-only.
+
+## Full-text eligibility
+
+`POST /api/runs/RUN/eligibility` accepts `{record_id, review}`. A review requires
+`decision` (`retain`, `exclude`, or `uncertain`), `reviewer`, `rationale`, and
+`expected_previous` (null for the first eligibility judgment, otherwise the
+latest eligibility review ID). `actor_type` defaults to `human`; agents must
+supply `agent` and an informative reviewer. Exclusion also requires a valid
+`exclusion_code` and a nonempty `quote` or `location` (page/section reference).
+Optional `notes` are preserved. Hosted applications apply their authenticated
+reviewer identity through the same adapter hook used for annotations.
+
+Records and exports include an `eligibility` history, separate from `annotations`.
+Nothing in existing screening/coding history is converted into eligibility.
+The method must support `full_text`. The CLI equivalent is
+`crivo eligibility RUN RECORD review.json`.
+
+A new `full_text` annotation requires the latest eligibility decision to be
+`retain`, plus `expected_eligibility` set to that review's ID. The existing
+`expected_previous` still refers to annotation history. Both checks occur in
+the annotation transaction: a concurrent eligibility revision cannot silently
+allow stale coding. Excluded or uncertain papers cannot receive new full-text
+coding, but their prior coding remains available in history and exports.
+
+## Readable PDF text
+
+`GET /api/runs/RUN/documents/DOC/text` verifies the document belongs to the run
+and matches its stored SHA-256, then returns `{source_sha256, extractor, status,
+pages: [{number, text}]}`. Pages are numbered from 1 using the PDF's page order.
+`status` is `ready` or `no_text`; the latter can indicate a scanned PDF.
+
+This optional adapter runs local Poppler `pdftotext` with a 30-second timeout,
+a 4 MB text limit, serialized extraction, and an eight-document memory cache.
+It accepts only PDFs, never writes extracted text to review history, and returns
+an explicit error if Poppler is unavailable or conversion fails. Private-instance
+authentication applies to this endpoint just as it does to document downloads.

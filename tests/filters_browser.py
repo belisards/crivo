@@ -37,7 +37,7 @@ with sync_playwright() as p:
     page.goto(f'http://127.0.0.1:{server.server_port}/')
     page.wait_for_selector('.record')
     assert page.locator('.record').count() == 4
-    page.get_by_role('button', name='Keyword filters').click()
+    page.locator('nav [data-view=filters]').click()
     page.fill('#filterForm [name=name]', 'Video platforms')
     page.fill('#filterForm [name=terms]', 'YouTube*\nTikTok\nInstagram*')
     page.get_by_role('button', name='Preview').click()
@@ -45,7 +45,7 @@ with sync_playwright() as p:
     assert store.filters(run) == []
     page.get_by_role('button', name='Apply filter').click()
     page.locator('#notice', has_text='Keyword filter applied').wait_for()
-    page.get_by_role('button', name='Screen & annotate').click()
+    page.locator('nav [data-view=screen]').click()
     assert page.locator('.record').count() == 3, page.locator('.record').count()
     assert page.locator('#queueSummary').inner_text() == '1 hidden by keyword filters · 1 unverifiable'
     page.select_option('#statusFilter', 'filtered')
@@ -56,10 +56,10 @@ with sync_playwright() as p:
     page.click('[data-language]')
     page.locator('#queueSummary', has_text='1 ocultos por filtros').wait_for()
     page.click('[data-language]')
-    page.get_by_role('button', name='Keyword filters').click()
+    page.locator('nav [data-view=filters]').click()
     page.get_by_role('button', name='Switch off').click()
     page.locator('#notice', has_text='back in the queue').wait_for()
-    page.get_by_role('button', name='Screen & annotate').click()
+    page.locator('nav [data-view=screen]').click()
     assert page.locator('.record').count() == 4
     browser.close()
 server.shutdown()

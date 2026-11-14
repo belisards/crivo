@@ -7,67 +7,98 @@
   <link rel="icon" href="/logo.svg">
   <link rel="stylesheet" href="/style.css">
 </head>
-<body>
-  <aside>
-    <a class="brand" href="/">⬡ <span>Crivo<small>THE LITERATURE WORKSPACE</small></span></a>
-    <div class="local">● &nbsp; Local workspace</div>
-    <label for="runs">ACTIVE RUN</label>
-    <select id="runs"></select>
-    <button id="newRun" class="outline">＋ Create a run</button>
-    <button class="outline" data-language>Português</button>
-    <nav>
-      <button data-view="search">⌕ &nbsp; Search OpenAlex</button>
-      <button data-view="screen" class="active">▤ &nbsp; Screen & annotate</button>
-      <button data-view="protocol">≡ &nbsp; Protocol & queries</button>
-      <button data-view="duplicates">⊞ &nbsp; Deduplication</button>
-      <button data-view="filters">⧩ &nbsp; Keyword filters</button>
-      <button data-view="import">↓ &nbsp; Import records</button>
+<body data-view="screen">
+  <header class="appbar">
+    <a class="brand" href="/" aria-label="Crivo">⬡ <span>Crivo</span></a>
+    <select id="runs" aria-label="Active run"></select>
+    <button id="menuToggle" class="outline icon-button" aria-expanded="false" aria-controls="appMenu" aria-label="Menu">☰</button>
+    <nav id="appMenu" class="flow-nav" aria-label="Review workflow">
+      <button data-view="overview" class="flow-home"><span class="step-num" aria-hidden="true">◎</span><span class="step-label">Overview</span></button>
+      <button data-view="protocol" data-flow="protocol"><span class="step-num">1</span><span class="step-label">Protocol</span></button>
+      <div class="flow-group" data-flow="collect"><span class="step-num">2</span><button data-view="search"><span class="step-label">Search</span></button><span class="flow-or">or</span><button data-view="import"><span class="step-label">Import</span><span class="step-count"></span></button></div>
+      <button data-view="duplicates" data-flow="dedupe"><span class="step-num">3</span><span class="step-label">Deduplicate</span><span class="step-count"></span></button>
+      <button data-view="filters" data-flow="filter"><span class="step-num">4</span><span class="step-label">Filter</span><span class="step-count"></span></button>
+      <button data-view="screen" data-review-step="eligibility" data-flow="screen"><span class="step-num">5</span><span class="step-label" id="screenNavLabel">Screen</span><span class="step-count"></span></button>
+      <button data-review-step="coding" data-flow="coding" class="hidden"><span class="step-num">6</span><span class="step-label">Code</span><span class="step-count"></span></button>
     </nav>
-    <div class="aside-bottom">
-      <strong>Your evidence. Your workflow.</strong>
-      <p>Named runs, preserved decisions,<br>traceable sources.</p>
+    <div class="appbar-tools">
+      <button class="outline" data-language>Português</button>
+      <button id="newRun" class="outline">＋ Create a run</button>
       <a id="export" href="#">Export this run ↗</a>
-      <p class="muted">Crivo core <span id="version" data-no-translate></span> · <kbd>j</kbd>/<kbd>k</kbd> to move</p>
     </div>
+  </header>
+
+  <div class="shell">
+  <aside class="queue" aria-label="Review queue">
+    <div class="queue-head"><strong>Review queue</strong><button id="queueClose" class="outline icon-button" aria-label="Hide sidebar">×</button></div>
+    <div class="queue-controls">
+      <input id="filter" placeholder="Find a title…" aria-label="Find a title">
+      <select id="statusFilter" aria-label="Filter records">
+        <option value="all">All active records</option>
+        <option value="pending">Unreviewed</option>
+      </select>
+      <small id="queueSummary" class="muted"></small>
+    </div>
+    <div id="recordList"></div>
   </aside>
 
   <main>
-    <header>
-      <div>
-        <div class="eyebrow">RESEARCH / <span id="runVersion">WORKSPACE</span></div>
+    <header class="run-header">
+      <div class="header-text">
+        <div class="run-meta"><span class="eyebrow">RESEARCH / <span id="runVersion">WORKSPACE</span></span> <span class="pill" id="methodBadge">Scoping review</span></div>
         <h1 id="runTitle">Start a review</h1>
         <p id="question">Create a named run to begin.</p>
       </div>
-      <span class="pill" id="methodBadge">Scoping review</span>
+      <section id="stats" class="stats" aria-label="Run progress"></section>
     </header>
     <div id="notice" role="status" aria-live="polite"></div>
-    <section id="stats" class="stats"></section>
+
+    <section id="overview" class="view hidden" aria-label="Review overview">
+      <div id="nextStep" class="next-step"></div>
+      <div class="section-title"><h2>Review flow</h2><span>Each step keeps its own history. Nothing is deleted.</span></div>
+      <ol id="flow" class="flow"></ol>
+      <div class="overview-grid">
+        <section class="panel"><h3>Record flow</h3><p class="muted">How records move from import to the current stage.</p><div id="funnel"></div></section>
+        <section class="panel"><h3>Decisions</h3><p class="muted" id="decisionScope"></p><div id="decisionBreakdown"></div></section>
+        <section class="panel"><h3>Reviewers</h3><p class="muted">Decisions recorded in this run, by person or agent.</p><div id="reviewerActivity"></div></section>
+      </div>
+    </section>
 
     <section id="screen" class="view">
-      <div class="section-title"><h2>Screen & annotate</h2><span>Every decision keeps its history</span></div>
-      <div class="workbench">
-        <div class="queue">
-          <div class="queue-controls">
-            <input id="filter" placeholder="Find a title…" aria-label="Find a title">
-            <select id="statusFilter" aria-label="Filter records">
-              <option value="all">All active records</option>
-              <option value="pending">Unreviewed</option>
-            </select>
-            <small id="queueSummary" class="muted"></small>
+      <div class="review-toolbar" aria-label="Review navigation">
+        <div class="review-where">
+          <button id="sidebarToggle" class="outline icon-button" aria-pressed="false" aria-label="Hide sidebar">☰</button>
+          <div id="reviewSteps" class="review-steps hidden" aria-label="Full-text workflow">
+            <button id="eligibilityStep" class="outline" aria-pressed="true">1. Full-text eligibility</button>
+            <button id="codingStep" class="outline" aria-pressed="false"><span>2. Detailed coding</span> <span id="codingCount"></span></button>
           </div>
-          <div id="recordList"></div>
+          <div class="review-position"><span id="reviewStage" class="tag"></span> <span id="reviewPosition" aria-live="polite"></span></div>
         </div>
-        <article id="paper"><div class="empty">Import records to start screening.</div></article>
+        <div class="review-buttons">
+          <div class="review-actions"><button id="previousPaper" class="outline">Previous</button><button id="nextPaper" class="outline">Next</button></div>
+          <button id="focusToggle" class="outline" aria-pressed="false">Focus mode</button>
+        </div>
+      </div>
+      <article id="paper"><div class="empty">Import records to start screening.</div></article>
+      <div id="mobileReviewDock" class="mobile-review-dock" aria-label="Mobile review controls">
+        <button id="mobileQueue" class="outline" aria-label="Review queue">▤</button>
+        <button id="mobilePrevious" class="outline" aria-label="Previous paper">‹</button>
+        <button id="mobileRead" class="outline" aria-pressed="true">Read</button>
+        <button id="mobileDecide" class="outline" aria-pressed="false">Decide</button>
+        <button id="mobileNext" class="outline" aria-label="Next paper">›</button>
+        <button id="mobileSave" class="mobile-save">Save & next</button>
       </div>
     </section>
 
     <section id="protocol" class="view hidden">
+      <div class="step-banner" data-banner="protocol"></div>
       <div class="section-title"><h2>Protocol & queries</h2><button id="forkRun">Revise as a new run</button></div>
       <p>This snapshot is frozen. Revise the version and create a new named run to change criteria or queries.</p>
       <pre id="snapshot"></pre>
     </section>
 
     <section id="duplicates" class="view hidden">
+      <div class="step-banner" data-banner="dedupe"></div>
       <div class="section-title"><h2>Deduplication</h2><button id="scan">Preview matches</button></div>
       <p>Exact DOI or exact title + year without conflicting DOIs can be linked. Similar titles require review. Original records and annotations are always preserved.</p>
       <div id="dedupeResult"></div>
@@ -77,6 +108,7 @@
     </section>
 
     <section id="filters" class="view hidden">
+      <div class="step-banner" data-banner="filter"></div>
       <h2>Keyword filters</h2>
       <p>Narrow the queue to records that mention, or do not mention, chosen terms. Filters hide records without deleting them, can be switched off at any time and are kept in the audit log. A record with missing text that mentions no term stays in the queue as unverifiable.</p>
       <form id="filterForm">
@@ -95,6 +127,7 @@
     </section>
 
     <section id="import" class="view hidden">
+      <div class="step-banner" data-banner="collect"></div>
       <h2>Import records</h2>
       <p>Import a JSON array. Required: title. Optional: abstract, authors (text), year, DOI, URL and any additional metadata. Original input is preserved.</p>
       <form id="importForm">
@@ -106,6 +139,7 @@
     </section>
 
     <section id="search" class="view hidden">
+      <div class="step-banner" data-banner="collect"></div>
       <h2>Search OpenAlex</h2>
       <p>Execute a named query from this run’s frozen protocol. Results, raw responses and search provenance are saved locally.</p>
       <p>For pagination, set OPENALEX_API_KEY in the environment before starting Crivo. Never put an API key in the protocol.</p>
@@ -117,6 +151,8 @@
       <p id="searchStatus" role="status"></p>
     </section>
   </main>
+  <footer class="app-footer muted"><span class="local">● &nbsp; Local workspace</span> · Crivo core <span id="version" data-no-translate></span><span class="key-hint"> · <kbd>j</kbd>/<kbd>k</kbd> to move</span></footer>
+  </div>
 
   <dialog id="runDialog">
     <form id="runForm">

@@ -3,6 +3,7 @@
 import json
 import logging
 import mimetypes
+import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -10,8 +11,10 @@ from urllib.parse import urlparse
 
 from . import __version__
 from .errors import Conflict, NotFound
+from .pdf_text import PDFText
 
 STATIC = Path(__file__).parent / 'static'
+STATIC_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml'}
 MAX_JSON = 10_000_000
 CSP = "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 STATIC_FILES = {
@@ -23,6 +26,10 @@ STATIC_FILES = {
     '/i18n.js': 'i18n.js',
     '/logo.svg': 'logo.svg',
 }
+# Interface paths that load the single-page app, which then restores the section from the URL.
+SPA_ROUTE = re.compile(
+    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|search|protocol|duplicates|filters|import))?)/?'
+)
 log = logging.getLogger('crivo.server')
 
 
@@ -37,6 +44,8 @@ def safe_filename(name):
 
 
 def handler(store):
+    text_reader = PDFText()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = f'Crivo/{__version__}'
         sys_version = ''
@@ -52,7 +61,10 @@ def handler(store):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
-            self.send_header('Content-Security-Policy', CSP)
+            self.send_header(
+                'Content-Security-Policy',
+                CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") if content_type == 'application/pdf' else CSP,
+            )
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()
@@ -77,9 +89,13 @@ def handler(store):
         def annotation_data(self, data):
             return data
 
+        def suggestion_data(self, data):
+            return data
+
         def static(self, filename):
             file = STATIC / filename
-            return self.reply(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] + '; charset=utf-8')
+            content_type = STATIC_TYPES.get(file.suffix) or mimetypes.guess_type(file.name)[0]
+            return self.reply(200, file.read_bytes(), content_type + '; charset=utf-8')
 
         def read_json(self):
             origin = self.headers.get('Origin')
@@ -106,6 +122,8 @@ def handler(store):
                 return
             if path in STATIC_FILES:
                 return self.static(STATIC_FILES[path])
+            if SPA_ROUTE.fullmatch(path):
+                return self.static('index.html')
             if path == '/health':
                 return self.reply(200, {'status': 'ok', 'version': __version__})
             if path == '/api/methods':
@@ -114,6 +132,11 @@ def handler(store):
                 return self.reply(200, sorted(store.registry.search))
             if path == '/api/runs':
                 return self.reply(200, store.runs())
+            if len(parts) == 6 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents' and parts[5] == 'text':
+                meta, content = store.document(parts[2], parts[4])
+                if meta['media_type'] != 'application/pdf':
+                    raise HTTPError(400, 'The text reader requires a PDF')
+                return self.reply(200, text_reader.extract(content))
             if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents':
                 meta, content = store.document(parts[2], parts[4])
                 kind = 'application/pdf' if meta['media_type'] == 'application/pdf' else 'text/plain; charset=utf-8'
@@ -148,6 +171,11 @@ def handler(store):
                     return self.reply(200, store.deduplicate(rid, True))
                 if operation == 'restore':
                     return self.reply(200, store.restore(rid, data['record_id']))
+                if operation == 'eligibility':
+                    review = self.annotation_data(data['review'])
+                    return self.reply(201, store.review_eligibility(rid, data['record_id'], review))
+                if operation == 'suggest':
+                    return self.reply(201, store.suggest(rid, data['record_id'], self.suggestion_data(data['suggestion'])))
                 if operation == 'annotate':
                     annotation = self.annotation_data(data['annotation'])
                     return self.reply(201, store.annotate(rid, data['record_id'], annotation))
