@@ -147,16 +147,16 @@ class Eligibility(unittest.TestCase):
 
     def test_migration_preserves_existing_coding_and_frozen_runs(self):
         old_path = Path(self.tmp.name) / 'old.sqlite'
-        with sqlite3.connect(old_path) as db:
-            for script in MIGRATIONS[:-1]:
-                db.executescript(script)
-            db.execute(f'PRAGMA user_version={len(MIGRATIONS) - 1}')
-            run = self.store.run(self.run)
-            db.execute(
-                'INSERT INTO runs VALUES(?,?,?,?,?)', (run['id'], run['name'], run['created'], json.dumps(run['snapshot']), run['hash'])
-            )
-            db.execute('INSERT INTO records VALUES(?,?,?,?,NULL,NULL)', (self.record, self.run, '{"title":"Paper"}', 'f'))
-            db.execute('INSERT INTO annotations VALUES(?,?,?,?)', ('old-coding', self.record, '2026-01-01', json.dumps(self.coding)))
+        db = sqlite3.connect(old_path)
+        for script in MIGRATIONS[:-1]:
+            db.executescript(script)
+        db.execute(f'PRAGMA user_version={len(MIGRATIONS) - 1}')
+        run = self.store.run(self.run)
+        db.execute('INSERT INTO runs VALUES(?,?,?,?,?)', (run['id'], run['name'], run['created'], json.dumps(run['snapshot']), run['hash']))
+        db.execute('INSERT INTO records VALUES(?,?,?,?,NULL,NULL)', (self.record, self.run, '{"title":"Paper"}', 'f'))
+        db.execute('INSERT INTO annotations VALUES(?,?,?,?)', ('old-coding', self.record, '2026-01-01', json.dumps(self.coding)))
+        db.commit()
+        db.close()
         upgraded = Store(old_path)
         self.assertEqual(upgraded.run(self.run)['hash'], run['hash'])
         self.assertEqual(upgraded.records(self.run)[0]['annotations'][0]['data'], self.coding)

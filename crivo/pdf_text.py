@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import threading
 from collections import OrderedDict
+from pathlib import Path
 
 from .errors import CrivoError
 
@@ -29,10 +30,11 @@ class PDFText:
             if not binary:
                 raise CrivoError('Text extraction is unavailable. Open the original PDF instead.')
             try:
-                with tempfile.TemporaryFile() as output:
+                with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryFile() as output:
+                    source = Path(tmp) / 'source.pdf'
+                    source.write_bytes(content)
                     result = subprocess.run(
-                        [binary, '-enc', 'UTF-8', '-eol', 'unix', '-', '-'],
-                        input=content,
+                        [binary, '-enc', 'UTF-8', '-eol', 'unix', str(source), '-'],
                         stdout=output,
                         stderr=subprocess.PIPE,
                         timeout=30,

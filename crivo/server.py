@@ -14,6 +14,7 @@ from .errors import Conflict, NotFound
 from .pdf_text import PDFText
 
 STATIC = Path(__file__).parent / 'static'
+STATIC_TYPES = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml'}
 MAX_JSON = 10_000_000
 CSP = "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 STATIC_FILES = {
@@ -93,7 +94,8 @@ def handler(store):
 
         def static(self, filename):
             file = STATIC / filename
-            return self.reply(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] + '; charset=utf-8')
+            content_type = STATIC_TYPES.get(file.suffix) or mimetypes.guess_type(file.name)[0]
+            return self.reply(200, file.read_bytes(), content_type + '; charset=utf-8')
 
         def read_json(self):
             origin = self.headers.get('Origin')
