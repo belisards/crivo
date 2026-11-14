@@ -13,7 +13,7 @@
 <body data-view="screen">
   <header class="appbar">
     <a class="brand" href="/" aria-label="Crivo">⬡ <span>Crivo</span></a>
-    <select id="runs" aria-label="Active run"></select>
+    <select id="runs" aria-label="Active project"></select>
     <button id="menuToggle" class="outline icon-button" aria-expanded="false" aria-controls="appMenu" aria-label="Menu">☰</button>
     <nav id="appMenu" class="workspace-nav" aria-label="Workspace navigation">
       <button data-view="overview">Overview</button>
@@ -29,8 +29,8 @@
           <button data-view="duplicates" data-flow="dedupe">Deduplicate<span class="step-count"></span></button>
           <button data-view="filters" data-flow="filter">Filters<span class="step-count"></span></button>
           <div class="tools-divider"></div>
-          <button id="newRun">＋ Create a run</button>
-          <a id="export" href="#">Export this run ↗</a>
+          <button id="newRun">＋ Create a project</button>
+          <a id="export" href="#">Export this project ↗</a>
         </div>
       </details>
     </nav>
@@ -57,22 +57,21 @@
   <main>
     <header class="run-header">
       <div class="header-text">
-        <div class="run-meta"><span class="eyebrow">RESEARCH / <span id="runVersion">WORKSPACE</span></span> <span class="pill" id="methodBadge">Scoping review</span></div>
         <h1 id="runTitle">Start a review</h1>
-        <p id="question">Create a named run to begin.</p>
+        <p id="question">Create a named project to begin.</p>
       </div>
-      <section id="stats" class="stats" aria-label="Run progress"></section>
+      <section id="stats" class="stats" aria-label="Project progress"></section>
     </header>
     <div id="notice" role="status" aria-live="polite"></div>
 
     <section id="overview" class="view hidden" aria-label="Review overview">
       <div id="nextStep" class="next-step"></div>
-      <div class="section-title"><h2>Review flow</h2><span>Each step keeps its own history. Nothing is deleted.</span></div>
+      <div class="section-title"><h2>Review flow</h2></div>
       <ol id="flow" class="flow"></ol>
       <div class="overview-grid">
-        <section class="panel"><h3>Record flow</h3><p class="muted">How records move from import to the current stage.</p><div id="funnel"></div></section>
-        <section class="panel"><h3>Decisions</h3><p class="muted" id="decisionScope"></p><div id="decisionBreakdown"></div></section>
-        <section class="panel"><h3>Reviewers</h3><p class="muted">Decisions recorded in this run, by person or agent.</p><div id="reviewerActivity"></div></section>
+        <section class="panel"><h3>Record flow</h3><div id="funnel"></div></section>
+        <section class="panel"><h3>Decisions</h3><div id="decisionBreakdown"></div></section>
+        <section class="panel"><h3>Reviewers</h3><div id="reviewerActivity"></div></section>
       </div>
     </section>
 
@@ -104,7 +103,6 @@
 
     <section id="explorer" class="view hidden" aria-label="Explorer">
       <div class="section-title"><h2>Explorer</h2><span id="explorerCount" class="muted" aria-live="polite"></span></div>
-      <p class="muted">Every record in this run, including hidden and duplicate ones. Filters never change decisions.</p>
       <div id="explorerControls" class="explore-controls"></div>
       <div class="explore-actions"><button type="button" id="clearExplorer" class="outline">Clear filters</button><button type="button" id="exportExplorer" class="outline">Export CSV</button></div>
       <div id="explorerTable" class="table-wrap"></div>
@@ -112,16 +110,14 @@
 
     <section id="protocol" class="view hidden">
       <div class="collection-nav" aria-label="Research planning"><button class="active" data-collection-view="protocol" aria-current="page">Research plan</button><button class="outline" data-collection-view="search">Search & results</button></div>
-      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new run</button></div>
-      <p class="muted">This plan is frozen for the current run. Use the form to revise it in a new run, keeping the original decisions.</p>
+      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new project</button></div>
       <div id="protocolSummary"></div>
       <details class="protocol-advanced"><summary>Technical snapshot & hash</summary><pre id="snapshot"></pre></details>
     </section>
 
     <section id="duplicates" class="view hidden">
-      <div class="step-banner" data-banner="dedupe"></div>
       <div class="section-title"><h2>Deduplication</h2><button id="scan">Preview matches</button></div>
-      <p>Exact DOI or exact title + year without conflicting DOIs can be linked. Similar titles require review. Original records and annotations are always preserved.</p>
+      <p class="muted">Links exact DOI or title + year matches. Originals are kept.</p>
       <div id="priorDedupe"></div>
       <div id="dedupeResult"></div>
       <button id="applyDedupe" class="hidden">Apply exact matches</button>
@@ -130,9 +126,8 @@
     </section>
 
     <section id="filters" class="view hidden">
-      <div class="step-banner" data-banner="filter"></div>
       <h2>Keyword filters</h2>
-      <p>Narrow the queue to records that mention, or do not mention, chosen terms. Filters hide records without deleting them, can be switched off at any time and are kept in the audit log. A record with missing text that mentions no term stays in the queue as unverifiable.</p>
+      <p class="muted">Hide records that do or do not mention chosen terms. Nothing is deleted; switch a filter off to bring its records back.</p>
       <form id="filterForm">
         <label>Filter name<input name="name" required placeholder="e.g. Video platforms"></label>
         <label>Terms, one per line. End a term with * to match word beginnings (YouTube* also finds YouTubers).<textarea name="terms" rows="5" required placeholder="YouTube*&#10;TikTok&#10;Instagram*"></textarea></label>
@@ -144,12 +139,11 @@
       </form>
       <div id="filterPreview"></div>
       <button id="applyFilter" class="hidden">Apply filter</button>
-      <h3>Filters in this run</h3>
+      <h3>Filters in this project</h3>
       <div id="filterList"></div>
     </section>
 
     <section id="import" class="view hidden">
-      <div class="step-banner" data-banner="collect"></div>
       <button class="outline" data-collection-view="search">← Search strategies & results</button>
       <h2>Import records</h2>
       <p>Import a JSON array. Required: title. Optional: abstract, authors (text), year, DOI, URL and any additional metadata. Original input is preserved.</p>
@@ -157,14 +151,13 @@
         <label>Source name<input name="source" required placeholder="e.g. OpenAlex export"></label>
         <label>Executed query<textarea name="query" placeholder="Record the exact query used"></textarea></label>
         <label>JSON file<input name="file" type="file" accept=".json,application/json" required></label>
-        <button>Import into this run</button>
+        <button>Import into this project</button>
       </form>
     </section>
 
     <section id="search" class="view hidden">
       <div class="collection-nav" aria-label="Research planning"><button class="outline" data-collection-view="protocol">Research plan</button><button class="active" data-collection-view="search" aria-current="page">Search & results</button></div>
       <h2>Search & results</h2>
-      <p class="muted">Follow each search strategy from the research question to the papers it retrieved.</p>
       <div id="searchContext"></div>
       <form id="searchForm">
         <label>Search strategy<select id="searchQuery" required></select></label>
@@ -176,18 +169,17 @@
       <div id="searchResults"></div>
     </section>
   </main>
-  <footer class="app-footer muted"><span class="local">● &nbsp; Local workspace</span> · Crivo core <span id="version" data-no-translate></span><span class="key-hint"> · <kbd>j</kbd>/<kbd>k</kbd> to move</span></footer>
   </div>
 
   <dialog id="runDialog">
     <form id="runForm">
-      <div class="section-title"><h2>Create a named run</h2><button type="button" id="closeDialog" class="outline">Close</button></div>
-      <label>Run name<input name="name" required placeholder="e.g. Pilot · November 2026"></label>
+      <div class="section-title"><h2>Create a named project</h2><button type="button" id="closeDialog" class="outline">Close</button></div>
+      <label>Project name<input name="name" required placeholder="e.g. Pilot · November 2026"></label>
       <label>Review method<select id="methodSelect"></select></label>
       <div id="protocolEditor"></div>
       <details id="advancedConfig" class="protocol-advanced"><summary>Advanced JSON configuration</summary><label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false"></textarea></label></details>
-      <p class="muted">Each run freezes criteria, queries and the selected method. Records are imported separately.</p>
-      <button id="createRunButton">Create run</button>
+      <p class="muted">Each project freezes criteria, queries and the selected method. Records are imported separately.</p>
+      <button id="createRunButton">Create project</button>
     </form>
   </dialog>
 

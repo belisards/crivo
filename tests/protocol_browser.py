@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.once('dialog', lambda dialog: dialog.dismiss())
             page.locator('#closeDialog').click()
             assert page.locator('#runDialog').is_visible()
-            page.get_by_role('button', name='Create run', exact=True).click()
+            page.get_by_role('button', name='Create project', exact=True).click()
             page.locator('#runDialog').wait_for(state='hidden')
             revised = next(r for r in store.runs() if r['id'] != run)
             snapshot = store.run(revised['id'])['snapshot']

@@ -75,7 +75,7 @@ function renderNavigation() {
   const visible = visibleRecords();
   const index = visible.findIndex(r => r.id === selected);
   $('#reviewPosition').textContent = `${index + 1} / ${visible.length}`;
-  $('#reviewStage').textContent = eligibilityMode() ? 'Full-text eligibility' : stage() === 'full_text' ? 'Detailed coding' : stageLabel(stage() || 'title_abstract');
+  $('#reviewStage').textContent = stage() === 'full_text' ? '' : stageLabel(stage() || 'title_abstract');
   $('#previousPaper').disabled = saving || index <= 0;
   $('#nextPaper').disabled = saving || index < 0 || index >= visible.length - 1;
   $('#mobilePrevious').disabled = $('#previousPaper').disabled;
@@ -233,7 +233,7 @@ async function applyRoute(initial = false) {
   if (initial || (route.run && route.run !== current?.id)) {
     if (!initial) resetRunState();
     await refresh(route.run);
-    if (route.run && current?.id !== route.run) notice('This run was not found. Showing another run instead.', true);
+    if (route.run && current?.id !== route.run) notice('This project was not found. Showing another project instead.', true);
   }
   dirty = false;
   if (!current) {
@@ -394,8 +394,6 @@ function render() {
   $('#runTitle').textContent = current.name;
   $('#question').textContent = current.snapshot.question;
   $('#question').title = current.snapshot.question;
-  $('#runVersion').textContent = 'PROTOCOL ' + current.snapshot.version;
-  $('#methodBadge').textContent = method.name;
   $('#snapshot').textContent = JSON.stringify(current.snapshot, null, 2) + '\n\nSHA-256: ' + current.hash;
   $('#export').href = `/api/runs/${current.id}/export`;
 
@@ -422,7 +420,7 @@ function renderStats() {
       ...(active.some(toRecheck) ? [[active.filter(toRecheck).length, 'To re-check']] : [])]
     : stage() === 'full_text'
     ? [
-      [active.length, 'Records in this run'],
+      [active.length, 'Records in this project'],
       [active.filter(r => r.annotations.some(a => a.data.stage === 'title_abstract')).length, 'Title/abstract screened'],
       [reviewed, 'Full text reviewed'],
       [active.length - reviewed, 'Awaiting full-text review'],
@@ -459,7 +457,7 @@ function pipeline() {
   const steps = [
     {id: 'protocol', view: 'protocol', title: 'Research plan', status: 'done', number: 'v' + snapshot.version,
       detail: `${Object.keys(snapshot.criteria || {}).length} criteria · ${plural(snapshot.queries?.length || 0, 'query', 'queries')} · frozen`,
-      about: 'Question, criteria and queries, frozen for this run.'},
+      about: 'Question, criteria and queries, frozen for this project.'},
     {id: 'collect', view: 'search', title: 'Search & results',
       status: has ? 'done' : 'next', number: records.length, unit: 'records',
       detail: has ? plural(imports, 'import', 'imports') + ' with provenance' : 'Search OpenAlex or import a JSON file',
@@ -496,7 +494,7 @@ function pipeline() {
   }
   const decided = steps.find(s => s.id === 'screen').progress[0];
   steps.push({id: 'report', title: 'Report & export', status: decided ? 'open' : 'waiting', number: decided, unit: 'decided',
-    detail: 'JSON export with records, decisions and provenance', about: 'Download the complete audit trail of this run.'});
+    detail: 'JSON export with records, decisions and provenance', about: 'Download the complete audit trail of this project.'});
   steps.forEach((step, i) => { step.index = i + 1; });
   return steps;
 }
@@ -539,34 +537,31 @@ function renderFlow() {
   });
   const next = steps.find(s => s.status === 'next');
   if (!current) {
-    $('#nextStep').innerHTML = `<div><span class="eyebrow">GET STARTED</span><h2>Set up your first review</h2><p>A run freezes your question, criteria and queries. Then collect records and screen them, step by step.</p></div><button type="button" id="nextAction">＋ Create a run</button>`;
+    $('#nextStep').innerHTML = `<div><span class="eyebrow">GET STARTED</span><h2>Set up your first review</h2><p>A project freezes your question, criteria and queries. Then collect records and screen them, step by step.</p></div><button type="button" id="nextAction">＋ Create a project</button>`;
     $('#nextAction').onclick = () => openRun();
     $('#flow').innerHTML = ['Protocol', 'Collect records', 'Deduplicate', 'Keyword filters', 'Screen titles & abstracts', 'Report & export']
       .map((title, i) => `<li class="flow-step" data-status="waiting"><span class="flow-num">${i + 1}</span><h3>${title}</h3></li>`).join('');
-    ['#funnel', '#decisionBreakdown', '#reviewerActivity'].forEach(id => { $(id).innerHTML = '<p class="muted">No run yet.</p>'; });
-    $('#decisionScope').textContent = '';
+    ['#funnel', '#decisionBreakdown', '#reviewerActivity'].forEach(id => { $(id).innerHTML = '<p class="muted">No project yet.</p>'; });
     return;
   }
   $('#nextStep').innerHTML = next
-    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${esc(next.title)}</h2><p>${next.id === 'collect' ? 'This run has no records yet. Search OpenAlex or import a file to begin.' : next.unit === 'to re-check' ? `${plural(next.number, 'paper has', 'papers have')} an AI note that disagrees with your decision.` : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : next.unit === 'to re-check' ? 'Open the re-check queue' : 'Continue reviewing'} →</button>`
-    : `<div><span class="eyebrow">ALL STEPS COMPLETE</span><h2>Every record in this stage has a decision</h2><p>Export the run, or revise the protocol as a new run to start the next stage.</p></div><a class="button" href="/api/runs/${current.id}/export">Export this run ↗</a>`;
+    ? `<div><span class="eyebrow">UP NEXT · STEP ${next.index}</span><h2>${esc(next.title)}</h2><p>${next.id === 'collect' ? 'This project has no records yet. Search OpenAlex or import a file to begin.' : next.unit === 'to re-check' ? `${plural(next.number, 'paper has', 'papers have')} an AI note that disagrees with your decision.` : `${plural(next.number, 'record awaits', 'records await')} a decision.`}</p>${next.progress ? progressBar(...next.progress) : ''}</div><button type="button" id="nextAction">${next.id === 'collect' ? 'Add records' : next.unit === 'to re-check' ? 'Open the re-check queue' : 'Continue reviewing'} →</button>`
+    : `<div><span class="eyebrow">ALL STEPS COMPLETE</span><h2>Every record in this stage has a decision</h2><p>Export the project, or revise the protocol as a new project to start the next stage.</p></div><a class="button" href="/api/runs/${current.id}/export">Export this project ↗</a>`;
   if (next) $('#nextAction').onclick = () => openStep(next);
   applyWidths();
   $('#flow').style.setProperty('--steps', steps.length);
   $('#flow').innerHTML = steps.map(step => `
     <li class="flow-step" data-status="${step.status}">
       <span class="flow-num">${step.status === 'done' ? '✓' : step.index}</span>
-      <div class="flow-head"><h3>${esc(step.title)}</h3><span class="status-chip" data-status="${step.status}">${STATUS_LABELS[step.status]}</span></div>
+      <div class="flow-head"><h3>${esc(step.title)}</h3></div>
       <p class="flow-figure"><strong>${esc(step.number)}</strong> <span>${esc(step.unit || '')}</span></p>
       ${step.progress ? progressBar(...step.progress) : ''}
       <p class="flow-detail">${esc(step.detail)}</p>
-      <p class="flow-about muted">${esc(step.about)}</p>
       <button type="button" class="outline" data-open-step="${step.id}">${step.id === 'report' ? 'Export ↗' : step.status === 'next' ? 'Continue' : 'Open'}</button>
     </li>`).join('');
   document.querySelectorAll('[data-open-step]').forEach(button => {
     button.onclick = () => openStep(steps.find(s => s.id === button.dataset.openStep));
   });
-  renderBanners(steps);
   renderFunnel();
   renderBreakdown();
   renderReviewers();
@@ -580,19 +575,6 @@ function applyWidths() {
 
 function progressBar(done, total) {
   return `<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="${percent(done, total)}%"><span data-width="${percent(done, total)}"></span></div>`;
-}
-
-// Each workflow section opens with its place in the flow and links to its neighbours.
-function renderBanners(steps) {
-  document.querySelectorAll('[data-banner]').forEach(banner => {
-    const i = steps.findIndex(s => s.id === banner.dataset.banner);
-    const [step, before, after] = [steps[i], steps[i - 1], steps[i + 1]];
-    banner.innerHTML = `<span class="flow-num" data-status="${step.status}">${step.index}</span><div><span class="eyebrow">STEP ${step.index} OF ${steps.length}</span> <span class="status-chip" data-status="${step.status}">${STATUS_LABELS[step.status]}</span><p>${esc(step.about)}</p></div>
-      <div class="banner-links">${before ? `<button type="button" class="outline" data-goto-step="${before.id}"><span aria-hidden="true">←</span> <span>${esc(before.title)}</span></button>` : ''}${after ? `<button type="button" class="outline" data-goto-step="${after.id}"><span>${esc(after.title)}</span> <span aria-hidden="true">→</span></button>` : ''}</div>`;
-    banner.querySelectorAll('[data-goto-step]').forEach(button => {
-      button.onclick = () => openStep(steps.find(s => s.id === button.dataset.gotoStep));
-    });
-  });
 }
 
 function bars(rows, total) {
@@ -610,7 +592,7 @@ function renderFunnel() {
   const active = unique.filter(r => !r.filtered_out);
   const prior = priorDeduplication();
   const before = prior.reduce((sum, p) => sum + p.before, 0);
-  const rows = [...(prior.length ? [['Found before import', before], ['Unique before import', prior.reduce((sum, p) => sum + p.after, 0)]] : []), ['Imported', records.length], ['After deduplication', unique.length], ['In the review queue', active.length, 'flowbar']];
+  const rows = [...(prior.length ? [['Found before import', before], ['Unique before import', prior.reduce((sum, p) => sum + p.after, 0)]] : []), ['Imported', records.length], ...(unique.length < records.length ? [['After deduplication', unique.length]] : []), ['In the review queue', active.length, 'flowbar']];
   if (stage() === 'full_text') {
     const retained = active.filter(r => eligibilityOf(r)?.data.decision === 'retain');
     rows.push(['Eligibility decided', active.filter(r => ['retain', 'exclude'].includes(eligibilityOf(r)?.data.decision)).length, 'flowbar'],
@@ -628,12 +610,10 @@ function renderBreakdown() {
   const tally = values => Object.entries(values.reduce((all, v) => { if (v) all[v] = (all[v] || 0) + 1; return all; }, {})).sort((a, b) => b[1] - a[1]);
   let decisions; let reasons;
   if (stage() === 'full_text') {
-    $('#decisionScope').textContent = 'Latest full-text eligibility decision per record.';
     const latestEligibility = active.map(r => eligibilityOf(r)?.data).filter(Boolean);
     decisions = tally(latestEligibility.map(d => d.decision)).map(([d, n]) => [eligibilityLabels[d] || d, n, d]);
     reasons = tally(latestEligibility.filter(d => d.decision === 'exclude').map(d => d.exclusion_code));
   } else {
-    $('#decisionScope').textContent = 'Latest decision per record in this stage.';
     const latestDecisions = active.map(r => lastOf(r, stage() || 'title_abstract')).filter(Boolean);
     decisions = tally(latestDecisions.map(d => d.decision)).map(([d, n]) => [d, n, d]);
     reasons = tally(latestDecisions.filter(d => d.decision === 'excluir').map(d => d.exclusion_code));
@@ -661,7 +641,7 @@ function renderReviewers() {
 
 function recordTags(record) {
   const tags = [];
-  if (record.documents.length) tags.push('<span class="tag">Full text</span>');
+  if (stage() === 'full_text' ? !record.documents.length : record.documents.length) tags.push(`<span class="tag">${record.documents.length ? 'Full text' : 'No full text'}</span>`);
   if (record.filtered_out) tags.push('<span class="tag excluir">Filtered out</span>');
   else if (record.filters.some(f => f.outcome === 'unverifiable')) tags.push('<span class="tag incerto">Unverifiable</span>');
   if (eligibilityMode() && toRecheck(record)) tags.push(`<span class="tag ai">AI: ${esc(eligibilityLabels[suggestionOf(record).data.decision])}</span>`);
@@ -685,10 +665,11 @@ function visibleRecords() {
 function renderList() {
   renderNavigation();
   const sources = r => r.sources.map(s => s.source).filter((s, i, all) => all.indexOf(s) === i).join(', ');
+  const several = collectionImports.length > 1;
   $('#recordList').innerHTML = visibleRecords().map(r => `
     <button class="record ${r.id === selected ? 'selected' : ''}" data-record="${r.id}">
       <strong>${esc(r.data.title)}</strong>
-      <small>${esc(r.data.year || 'Year unknown')} · ${esc(sources(r))}</small>
+      <small>${esc(r.data.year || 'Year unknown')}${several ? ' · ' + esc(sources(r)) : ''}</small>
       ${recordTags(r)}
     </button>`).join('') || '<div class="empty">No matching records.</div>';
   document.querySelectorAll('[data-record]').forEach(button => {
@@ -737,7 +718,7 @@ function readerMarkup(pdf) {
     <div class="text-sizing"><button type="button" id="smallerText" class="outline" aria-label="Smaller text">A−</button><button type="button" id="largerText" class="outline" aria-label="Larger text">A+</button></div>
   </div>
   <div id="readableText" class="readable-text" data-size="${readerFontSize}" aria-live="polite"><p class="muted">Preparing readable text…</p></div>
-  <div id="originalPDF" class="pdf-reader hidden"><p><a href="/api/runs/${current.id}/documents/${pdf.id}" target="_blank" rel="noopener">Open PDF in a new tab</a></p><iframe title="Full-text PDF" data-src="/api/runs/${current.id}/documents/${pdf.id}"></iframe><p class="muted">If the reader is unavailable, open the file using the link above.</p></div>`;
+  <div id="originalPDF" class="pdf-reader hidden"><p><a href="/api/runs/${current.id}/documents/${pdf.id}" target="_blank" rel="noopener">Open PDF in a new tab</a></p><iframe title="Full-text PDF" data-src="/api/runs/${current.id}/documents/${pdf.id}"></iframe></div>`;
 }
 
 function bindReader(record) {
@@ -797,15 +778,14 @@ function filterOutcome(result) {
 }
 
 function filterSection(record) {
-  if (!record.filters.length) return '';
+  if (!record.filtered_out && !record.filters.some(f => f.outcome === 'unverifiable')) return '';
   return `<p class="muted filter-results">Keyword filters: ${record.filters.map(f => `<span>${esc(f.name)}: ${esc(filterOutcome(f))}</span>`).join(' · ')}</p>`;
 }
 
 function eligibilityForm(record, method, data) {
   const codes = Object.entries(method.exclusion_codes);
   return `<form id="annotationForm" class="eligibility-form">
-    <div class="section-title"><h3>Does this paper belong in the review?</h3><span class="tag">${eligibilityOf(record) ? 'Revision' : 'New decision'}</span></div>
-    <p class="muted">Read the full paper, then decide whether to retain it for detailed coding. Exclusion keeps the paper and its history.</p>
+    <h3>Decision</h3>
     ${suggestionPanel(record)}
     <details><summary>Review criteria</summary><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
     <input type="hidden" name="decision" value="${esc(data.decision || '')}">
@@ -836,7 +816,6 @@ function suggestionPanel(record) {
     <p class="ai-decision"><strong>${esc(eligibilityLabels[data.decision])}</strong>${data.exclusion_code ? ` · <span>${esc(data.exclusion_code)} · ${esc(codes[data.exclusion_code] || '')}</span>` : ''}${data.confidence ? ` · <span>${esc(data.confidence)} confidence</span>` : ''}</p>
     <p data-no-translate>${esc(data.rationale)}</p>
     ${data.quote ? `<blockquote data-no-translate>${esc(data.quote)}</blockquote><p class="muted">${esc(where)}</p>` : ''}
-    <p class="muted">A suggestion only. It never changes your decision; saving a decision clears it from the re-check queue.</p>
   </aside>`;
 }
 
@@ -855,8 +834,8 @@ function assessmentForm(record, method, data) {
     .join('');
   return `
     <form id="annotationForm">
-      <div class="section-title"><h3>Your assessment</h3><span class="tag">${latest(record) ? 'Revision' : 'New decision'}</span></div>
-      <details><summary>Method guidance & run criteria</summary><p>${esc(method.guidance)}</p><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
+      <h3>Your assessment</h3>
+      <details><summary>Method guidance & project criteria</summary><p>${esc(method.guidance)}</p><pre>${esc(JSON.stringify(current.snapshot.criteria, null, 2))}</pre></details>
       <div class="checks">${method.fields.map(f => `<label>${esc(f)}<select name="check_${esc(f)}">${options(['uncertain', 'meets', 'fails'], data.checks?.[f] || 'uncertain')}</select></label>`).join('')}</div>
       <div class="formgrid">
         <label>Decision<select name="decision">${options(method.decisions, defaultDecision)}</select></label>
@@ -887,7 +866,6 @@ function renderPaper() {
   const link = sourceLink(record.data);
   $('#paper').innerHTML = `
     <div class="paper-layout"><section class="reading-pane" aria-label="Paper content">
-    <div class="eyebrow">RECORD / ${record.id.slice(0, 8)} · ${esc(record.data.year || 'UNDATED')}</div>
     <h2 class="paper-title"><span data-no-translate>${esc(record.data.title)}</span>${link ? ` <a class="source-link" href="${esc(link)}" target="_blank" rel="noopener" aria-label="Open the paper source">↗</a>` : ''}</h2>
     <details class="paper-details" ${stage() === 'full_text' ? '' : 'open'}><summary>Paper details</summary><div class="metadata">${esc(record.data.authors || 'Authors not supplied')}<br>${record.data.doi && link ? `<a href="${esc(link)}" target="_blank" rel="noopener" data-no-translate>${esc(record.data.doi)}</a>` : esc(record.data.doi || 'No DOI supplied')}</div></details>
     <details class="abstract-section" ${stage() === 'full_text' && record.documents.some(d => d.media_type === 'application/pdf') ? '' : 'open'}><summary>Abstract</summary>
@@ -960,8 +938,7 @@ function renderDuplicates() {
   const prior = priorDeduplication();
   $('#priorDedupe').innerHTML = prior.length ? `<div class="panel prior-dedupe"><h3>Deduplicated before import</h3>${prior.map(p => `
     <p><strong>${p.before} → ${p.after}</strong> · <span>${p.removed} duplicates removed</span> · <span data-no-translate>${esc(p.source)}</span> (${p.received} imported)</p>
-    ${p.method ? `<p class="muted" data-no-translate>${esc(p.method)}</p>` : ''}`).join('')}
-    <p class="muted">Done outside Crivo before the import; documented here, not repeated. Use Preview matches to check for duplicates inside this run.</p></div>` : '';
+    ${p.method ? `<p class="muted" data-no-translate>${esc(p.method)}</p>` : ''}`).join('')}</div>` : '';
   $('#duplicateList').innerHTML = records.filter(r => r.duplicate_of).map(r => `
     <div class="duplicate">
       <button data-restore="${r.id}" class="outline">Restore</button>
@@ -1043,7 +1020,7 @@ function openRun(config = template) {
 }
 
 function requireRun() {
-  if (!current) throw Error('Create a run first.');
+  if (!current) throw Error('Create a project first.');
 }
 
 $('#newRun').onclick = () => openRun();
@@ -1073,7 +1050,7 @@ $('#runForm').onsubmit = safe(async event => {
     pushNext = true;
     await refresh();
     view('search');
-    notice('Run created with a frozen parameter snapshot.');
+    notice('Project created with a frozen parameter snapshot.');
   } catch (error) {
     $('#protocolError').textContent = translateText(error.message);
     throw error;
@@ -1282,7 +1259,6 @@ document.addEventListener('keydown', event => {
     await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}));
   }
   try {
-    fetch('/health').then(r => r.json()).then(h => { $('#version').textContent = 'v' + h.version; }).catch(() => {});
     methods = await api('methods');
     $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
     window.ProtocolUI.mount();

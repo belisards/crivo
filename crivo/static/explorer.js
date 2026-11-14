@@ -2,7 +2,7 @@
 // Read-only: opening a row hands the record to the review screen.
 window.EXPLORER_PT = {
   'Explorer': 'Explorador', 'Explore all records': 'Explorar todos os registros',
-  'Every record in this run, including hidden and duplicate ones. Filters never change decisions.': 'Todos os registros desta rodada, inclusive ocultos e duplicados. Filtros nunca alteram decisões.',
+  'Every record in this project, including hidden and duplicate ones. Filters never change decisions.': 'Todos os registros deste projeto, inclusive ocultos e duplicados. Filtros nunca alteram decisões.',
   'Search titles, abstracts, authors, DOIs and notes…': 'Buscar em títulos, resumos, autores, DOIs e notas…',
   'Search records': 'Buscar registros', 'Queue': 'Fila', 'Any': 'Qualquer',
   'In the review queue': 'Na fila de revisão', 'Hidden by keyword filters': 'Ocultos por filtros',
