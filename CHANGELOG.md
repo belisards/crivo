@@ -20,6 +20,11 @@ the JSON API; stored review data is always migrated forward, never rewritten.
   automated release publishing; keep monthly Dependabot updates for GitHub Actions.
 
 ### Added
+- Suggestions tab (schema migration 6): agents queue *change suggestions* that replace a judgment's
+  decision, exclusion code or criterion checks. Reviewers go through them one card at a time and swipe
+  (or press →/←/↓) to accept, reject or skip. Accepting saves a new human judgment; nothing is overwritten,
+  and a suggestion whose record changed can only be rejected. `POST /api/runs/RUN/resolve`,
+  `crivo suggest-many` and `crivo resolve`.
 - Agent suggestions (schema migration 5): append-only eligibility advice from an agent (`actor_type=agent`),
   stored beside and never replacing human decisions. `Store.suggest`, `POST /api/runs/RUN/suggest`
   and `crivo suggest`. The eligibility form shows the AI note with its quote, and a *To re-check* queue lists

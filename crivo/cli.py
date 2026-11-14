@@ -49,6 +49,11 @@ def parser():
     p = command('suggest', 'Add an agent eligibility suggestion from a JSON file (never a decision)', run=True)
     p.add_argument('record')
     p.add_argument('file')
+    p = command('suggest-many', 'Queue agent suggestions from a JSON list of {record_id, suggestion} (never decisions)', run=True)
+    p.add_argument('file')
+    p = command('resolve', 'Accept or reject a change suggestion from a JSON file with action and reviewer', run=True)
+    p.add_argument('suggestion')
+    p.add_argument('file')
     command('restore', 'Remove a duplicate link', run=True).add_argument('record')
     p = command('search', 'Execute a named query with an installed provider', run=True)
     p.add_argument('provider')
@@ -101,6 +106,10 @@ def execute(store, args):
             return store.annotate(args.run, args.record, read(args.file))
         case 'suggest':
             return store.suggest(args.run, args.record, read(args.file))
+        case 'suggest-many':
+            return [store.suggest(args.run, item['record_id'], item['suggestion']) for item in read(args.file)]
+        case 'resolve':
+            return store.resolve_suggestion(args.run, args.suggestion, read(args.file))
         case 'search':
             return store.search(args.run, args.provider, args.query_name)
         case 'attach':

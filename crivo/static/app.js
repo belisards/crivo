@@ -27,7 +27,7 @@ const readerCache = new Map();
 const eligibilityLabels = {retain: 'Retain for coding', exclude: 'Exclude', uncertain: 'Unsure / revisit'};
 function eligibilityMode() { return stage() === 'full_text' && reviewStep === 'eligibility'; }
 function eligibilityOf(record) { return record.eligibility?.at(-1); }
-function suggestionOf(record) { return record.suggestions?.at(-1); }
+function suggestionOf(record) { return record.suggestions?.filter(s => s.data.kind !== 'change').at(-1); }
 // An agent suggestion asks for a re-check while it disagrees with a human decision saved before it.
 function toRecheck(record) {
   const [suggestion, decision] = [suggestionOf(record), eligibilityOf(record)];
@@ -186,7 +186,7 @@ function view(name) {
 // /runs/RUN/SECTION, where the screening section is `screen` (or `eligibility` / `coding`
 // for full-text runs) and may end with /RECORD. Other views keep the current URL.
 
-const SECTIONS = ['overview', 'explorer', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
+const SECTIONS = ['overview', 'explorer', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
 
 function routePath() {
   if (section !== 'screen') return `/runs/${current.id}/${section}`;
@@ -386,7 +386,7 @@ function render() {
     '<option value="with_text">Full text attached</option><option value="without_text">Full text missing</option>' +
     decisions.map(d => `<option value="${esc(d)}">${esc(eligibilityMode() ? eligibilityLabels[d] : d)}</option>`).join('') +
     (records.some(r => r.filtered_out) ? '<option value="filtered">Hidden by keyword filters</option>' : '') +
-    (eligibilityMode() && records.some(r => r.suggestions?.length) ? `<option value="recheck">To re-check: AI disagrees (${activeRecords().filter(toRecheck).length})</option>` : '');
+    (eligibilityMode() && records.some(suggestionOf) ? `<option value="recheck">To re-check: AI disagrees (${activeRecords().filter(toRecheck).length})</option>` : '');
   if ([...$('#statusFilter').options].some(o => o.value === priorFilter)) $('#statusFilter').value = priorFilter;
 
   $('#runTitle').setAttribute('data-no-translate', '');
@@ -405,6 +405,7 @@ function render() {
   renderDuplicates();
   renderFilters();
   window.ExplorerUI?.render();
+  window.SuggestionsUI?.render();
   syncNav();
   syncURL();
 }
