@@ -37,7 +37,7 @@ with sync_playwright() as p:
     pg.goto(f'http://127.0.0.1:{srv.server_port}/')
     pg.wait_for_selector('.record')
     pg.locator('#codingStep').click()
-    stats = pg.locator('#stats').inner_text()
+    stats = pg.locator('#stats').text_content()
     print('STATS', stats.replace(chr(10), ' '))
     assert 'Awaiting full-text review' in stats and 'Title/abstract screened' in stats
     first = pg.locator('.record').first.inner_text()

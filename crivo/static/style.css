@@ -795,7 +795,7 @@ article .abstract { font-size: 16px; line-height: 1.85; max-width: 78ch; }
 nav button.active .step-count { border-color: #b9cdb9; }
 
 /* Overview: what to do next, the flow of steps, and where the records went. */
-body[data-view="overview"] #stats { display: none; }
+body[data-view="overview"] #stats, body[data-view="screen"] #stats { display: none; }
 .next-step {
   display: flex; align-items: center; justify-content: space-between; gap: 18px 28px; margin-top: 22px; padding: 22px 26px;
   background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 12px;

@@ -44,7 +44,7 @@ with sync_playwright() as p:
     page.wait_for_selector('.record.selected')
     assert page.locator('#statusFilter').input_value() == 'recheck'
     assert page.locator('.record').count() == 2, page.locator('.record').count()
-    assert 'To re-check' in page.locator('#stats').inner_text()
+    assert 'To re-check' in page.locator('#stats').text_content()
     note = page.locator('.ai-note')
     assert note.get_attribute('data-state') == 'disagrees'
     assert 'Synthetic verbatim passage' in note.inner_text() and 'p. 4' in note.inner_text()
