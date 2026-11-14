@@ -102,6 +102,10 @@ def handler(store):
         def suggestion_data(self, data):
             return data
 
+        def search_credentials(self):
+            """Per-request search credentials, e.g. {'openalex': key}. Core stores none; hosting applications override."""
+            return {}
+
         def static(self, filename):
             file = STATIC / filename
             content_type = STATIC_TYPES.get(file.suffix) or mimetypes.guess_type(file.name)[0]
@@ -265,9 +269,12 @@ def handler(store):
                 if operation == 'search':
                     if data.get('count_only', False) not in (True, False):
                         raise HTTPError(400, 'count_only must be true or false')
+                    credentials = self.search_credentials() or None
                     if data.get('count_only'):
-                        return self.reply(200, store.search(rid, data['provider'], data['query_name'], count_only=True))
-                    return self.reply(201, store.search(rid, data['provider'], data['query_name']))
+                        return self.reply(
+                            200, store.search(rid, data['provider'], data['query_name'], count_only=True, credentials=credentials)
+                        )
+                    return self.reply(201, store.search(rid, data['provider'], data['query_name'], credentials=credentials))
             raise HTTPError(404, 'Not found')
 
         def dispatch(self):

@@ -20,6 +20,13 @@ the JSON API; stored review data is always migrated forward, never rewritten.
   automated release publishing; keep monthly Dependabot updates for GitHub Actions.
 
 ### Added
+- Per-request search credentials. `Store.search(..., credentials={'openalex': key})` passes a key to
+  connectors that declare `accepts_credentials = True`; the core handler gains a `search_credentials()`
+  hook (default empty) that hosting applications override to supply each user's OpenAlex API key. A
+  request key takes precedence over `OPENALEX_API_KEY`. Keys are never stored, logged or exported;
+  OpenAlex provenance records only `credential_source` (`request`, `environment` or `none`). Keys with
+  control characters are rejected. The CLI still reads the environment only.
+  The pagination and authentication errors now point to the account settings or `OPENALEX_API_KEY`.
 - Search reproduction for multi-database, multi-language strategies. Queries accept optional `language`,
   `interface` and `parameters` fields; `KNOWN_SOURCES` lists the structured source ids (openalex, scopus,
   wos, scielo_ci, manual). Old runs with free-text sources still load unchanged.

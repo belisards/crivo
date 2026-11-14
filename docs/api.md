@@ -249,7 +249,12 @@ collection history.
 `POST /api/runs/RUN/search` with `count_only: true` (CLI `crivo search RUN
 openalex QUERY --count-only`) asks the provider for the reported count with one
 single-record request. It returns `{count_only, reported_count, parameters,
-search_field, checked}` with status 200 and creates no import or event.
+search_field, credential_source, checked}` with status 200 and creates no import or
+event.
+
+The search route reads no key from the request body. It uses the handler's
+`search_credentials()` (empty in core, so `OPENALEX_API_KEY` applies) and records
+only `credential_source` (`request`, `environment` or `none`), never the key.
 
 ### Search report
 

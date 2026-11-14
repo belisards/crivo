@@ -53,7 +53,25 @@ def normalize(work):
     }
 
 
+def resolve_key(credentials=None):
+    """Return (key, source). A request credential wins over OPENALEX_API_KEY. Never logs or returns the key in errors."""
+    if credentials is not None and not isinstance(credentials, dict):
+        raise ValueError('Search credentials must be a mapping of provider to key')
+    supplied = (credentials or {}).get('openalex')
+    if isinstance(supplied, str) and supplied.strip():
+        key, source = supplied.strip(), 'request'
+    else:
+        key = os.environ.get('OPENALEX_API_KEY', '').strip()
+        source = 'environment' if key else 'none'
+    if any(ord(char) < 32 or ord(char) == 127 for char in key):
+        raise ValueError('The OpenAlex API key contains control characters or line breaks; nothing was requested.')
+    return key, source
+
+
 class OpenAlex:
+    # Store.search passes per-request credentials only to connectors that declare this.
+    accepts_credentials = True
+
     def __init__(self, fetch=None, sleep=time.sleep):
         self.fetch = fetch or self.fetch_json
         self.sleep = sleep
@@ -80,7 +98,10 @@ class OpenAlex:
                         self.sleep(delay)
                         continue
                 if code in (401, 403):
-                    raise ValueError('OpenAlex authentication failed. Set OPENALEX_API_KEY in the local environment.') from None
+                    raise ValueError(
+                        'OpenAlex authentication failed. Check the OpenAlex API key in your account settings '
+                        'or OPENALEX_API_KEY; nothing was imported.'
+                    ) from None
                 if code == 429:
                     raise ValueError('OpenAlex rate/budget limit reached. Wait before retrying; nothing was imported.') from None
                 raise ValueError(f'OpenAlex request failed (HTTP {code}); nothing was imported.') from None
@@ -127,12 +148,12 @@ class OpenAlex:
             params['sort'] = options['sort']
         return params, parsed, field
 
-    def headers(self):
-        key = os.environ.get('OPENALEX_API_KEY', '').strip()
+    def headers(self, credentials=None):
+        key, source = resolve_key(credentials)
         headers = {'User-Agent': f'Crivo/{__version__} (local literature review)', 'Accept': 'application/json'}
         if key:
             headers['Authorization'] = 'Bearer ' + key
-        return headers, bool(key)
+        return headers, source
 
     @staticmethod
     def reported(data):
@@ -143,10 +164,10 @@ class OpenAlex:
             raise ValueError('OpenAlex returned an invalid result count')
         return count
 
-    def count(self, query, config):
+    def count(self, query, config, credentials=None):
         """Preview the reported result count with one single-record request. Imports nothing."""
         params, _, field = self.prepare(query)
-        headers, _ = self.headers()
+        headers, source = self.headers(credentials)
         request_params = {**params, 'per_page': 1}
         count = self.reported(self.request(ENDPOINT + '?' + urlencode(request_params), headers))
         return {
@@ -155,12 +176,13 @@ class OpenAlex:
             'search_field': field,
             'parameters': request_params,
             'reported_count': count,
+            'credential_source': source,
             'checked': datetime.now(UTC).isoformat(),
         }
 
-    def __call__(self, query, config):
+    def __call__(self, query, config, credentials=None):
         params, parsed, field = self.prepare(query)
-        headers, key = self.headers()
+        headers, source = self.headers(credentials)
         cursor, seen_cursors, seen_ids = '*', set(), set()
         records, pages = [], []
         total = None
@@ -207,13 +229,17 @@ class OpenAlex:
                         'reported_count': total,
                         'retrieved_count': len(records),
                         'complete': True,
+                        'credential_source': source,
                     },
                     pages,
                 )
             cursor = data['meta'].get('next_cursor')
             if not cursor or not data['results']:
                 raise ValueError('OpenAlex ended before all records were retrieved; nothing was imported.')
-            if not key:
-                raise ValueError('OpenAlex cursor pagination requires OPENALEX_API_KEY. Set it locally and retry; nothing was imported.')
+            if source == 'none':
+                raise ValueError(
+                    'OpenAlex cursor pagination requires an API key. Add your OpenAlex API key in your account settings, '
+                    'or set OPENALEX_API_KEY locally; nothing was imported.'
+                )
             self.sleep(1)
         raise ValueError('OpenAlex page limit reached; nothing was imported.')

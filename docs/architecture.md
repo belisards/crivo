@@ -71,7 +71,11 @@ The example plugin demonstrates a custom method only; no second connector ships.
 `handler(store)` returns a request-handler class. A downstream application may
 subclass it to override `before_request(path)`, `get_extra(path)`,
 `post_extra(path, data)`, `allowed_hosts()`, `allowed_origins()`,
-`annotation_data(data)` and `static(filename)`. Extra handlers return True when
+`annotation_data(data)`, `search_credentials()` and `static(filename)`.
+`search_credentials()` returns per-request search credentials such as
+`{'openalex': key}` (default: none); the search route passes them to
+`Store.search(..., credentials=...)`, which hands them only to connectors that
+declare `accepts_credentials = True`. Core never stores them. Extra handlers return True when
 they have sent a response. `before_request` returns False when access is denied.
 Origin/JSON checks happen before POST extension routes are called.
 
