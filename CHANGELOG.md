@@ -20,6 +20,10 @@ the JSON API; stored review data is always migrated forward, never rewritten.
   automated release publishing; keep monthly Dependabot updates for GitHub Actions.
 
 ### Added
+- Article taxonomy (schema migration 7): versioned, append-only taxonomies per run with single-choice,
+  multiple-choice and text fields, plus *not reported* / *unclear* on every choice field. Detailed coding
+  shows the taxonomy as chips with an optional quote and page per field and records whether it was coded
+  from the full text or the abstract. Codings keep a full history. `crivo taxonomy-add`, `crivo code`.
 - Suggestions tab (schema migration 6): agents queue *change suggestions* that replace a judgment's
   decision, exclusion code or criterion checks. Reviewers go through them one card at a time and swipe
   (or press →/←/↓) to accept, reject or skip. Accepting saves a new human judgment; nothing is overwritten,

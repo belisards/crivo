@@ -144,6 +144,30 @@ annotation or eligibility checks, and returns 409 if the record changed after th
 suggestion. A suggestion is resolved once. CLI: `crivo resolve RUN SUGGESTION file.json`.
 Hosted applications apply the authenticated reviewer through the annotation hook.
 
+## Article taxonomy
+
+A run can carry an article-level taxonomy for papers retained at full text. It is
+versioned and append-only: `POST /api/runs/RUN/taxonomies` with `{taxonomy}` adds a
+version and `GET /api/runs/RUN/taxonomies` lists them, oldest first; the latest is
+the one the interface uses. Earlier versions and their codings never change.
+
+A definition has `version`, `name` and `fields`. Each field has `id`, `label`,
+`type` (`single`, `multi` or `text`) and optional `help`. Choice fields list
+`values` as ordered `[id, label]` pairs. Every choice field also accepts
+`not_reported` and `unclear`, which cannot be combined with other values. See
+`examples/taxonomy.json`.
+
+`POST /api/runs/RUN/code` accepts `{record_id, coding}`. A coding has
+`taxonomy_id`, `basis` (`full_text` or `abstract`), `values` (field ID →
+`{value}`, `{values: [...]}` or `{text}`, each with optional `quote`, `location`
+and `note`), optional `summary`, `reviewer`, `actor_type` and `expected_previous`
+(the latest coding ID, or null). Unanswered fields are allowed, but at least one
+field must be answered. Only papers whose latest eligibility decision is `retain`
+can be coded. Records list a `codings` history; exports include `taxonomies`.
+CLI: `crivo taxonomy-add RUN file.json`, `crivo taxonomies RUN`,
+`crivo code RUN RECORD coding.json`. In detailed coding, the taxonomy form replaces
+the screening sheet once the run has a taxonomy.
+
 ## Readable PDF text
 
 `GET /api/runs/RUN/documents/DOC/text` verifies the document belongs to the run

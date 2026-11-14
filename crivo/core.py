@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import filters as keyword
+from . import taxonomy
 from .dedupe import classify
 from .errors import Conflict, CrivoError, NotFound
 from .plugins import ARTICLE_TAGS, Registry
@@ -67,6 +68,14 @@ MIGRATIONS = [
     CREATE TABLE IF NOT EXISTS suggestion_reviews(id TEXT PRIMARY KEY,
         suggestion_id TEXT NOT NULL REFERENCES suggestions(id), created TEXT NOT NULL, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS suggestion_reviews_suggestion ON suggestion_reviews(suggestion_id);
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS taxonomies(id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), created TEXT NOT NULL,
+        definition TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS taxonomies_run ON taxonomies(run_id);
+    CREATE TABLE IF NOT EXISTS codings(id TEXT PRIMARY KEY, record_id TEXT NOT NULL REFERENCES records(id),
+        created TEXT NOT NULL, data TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS codings_record ON codings(record_id);
     """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
@@ -366,10 +375,12 @@ class Store:
     def records(self, rid):
         self.run(rid)
         annotations, sources, documents, eligibility = defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(list)
-        suggestions = defaultdict(list)
+        suggestions, codings = defaultdict(list), defaultdict(list)
         with self.connect() as db:
             rows = db.execute('SELECT * FROM records WHERE run_id=? ORDER BY rowid', (rid,)).fetchall()
             in_run = 'SELECT id FROM records WHERE run_id=?'
+            for coding in db.execute(f'SELECT * FROM codings WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
+                codings[coding['record_id']].append(unpack(coding, 'data'))
             for review in db.execute(f'SELECT * FROM eligibility_reviews WHERE record_id IN ({in_run}) ORDER BY rowid', (rid,)):
                 eligibility[review['record_id']].append(unpack(review, 'data'))
             resolutions = {
@@ -402,6 +413,7 @@ class Store:
             item = {**unpack(r, 'data'), 'annotations': annotations[r['id']], 'documents': documents[r['id']], 'sources': sources[r['id']]}
             item['eligibility'] = eligibility[r['id']]
             item['suggestions'] = suggestions[r['id']]
+            item['codings'] = codings[r['id']]
             item['filters'] = [
                 {'filter_id': f['id'], 'name': f['definition']['name'], **keyword.evaluate(f['definition'], item['data'])} for f in active
             ]
@@ -619,6 +631,55 @@ class Store:
             self.event(db, rid, 'suggestion_resolved', {'suggestion_id': suggestion_id, 'record_id': record_id, **review})
         return {'id': rev_id, 'suggestion_id': suggestion_id, **review}
 
+    def taxonomies(self, rid):
+        """Versions of the run's article taxonomy, oldest first. The latest is the one in use."""
+        self.run(rid)
+        with self.connect() as db:
+            rows = db.execute('SELECT * FROM taxonomies WHERE run_id=? ORDER BY rowid', (rid,)).fetchall()
+        return [unpack(t, 'definition') for t in rows]
+
+    def add_taxonomy(self, rid, definition):
+        """Append a taxonomy version. Earlier versions and the codings made with them stay unchanged."""
+        self.run(rid)
+        definition = taxonomy.validate_definition(definition)
+        if any(t['definition']['version'] == definition['version'] for t in self.taxonomies(rid)):
+            raise CrivoError('This taxonomy version already exists in the run; give the revision a new version')
+        tid = uuid.uuid4().hex
+        with self.connect() as db:
+            db.execute('INSERT INTO taxonomies VALUES(?,?,?,?)', (tid, rid, stamp(), encode(definition)))
+            self.event(db, rid, 'taxonomy_added', {'taxonomy_id': tid, 'version': definition['version']})
+        return {'id': tid, 'run_id': rid, 'definition': definition}
+
+    def code(self, rid, record_id, data):
+        """Append an article-level coding against a taxonomy version for a paper retained at full text."""
+        if not isinstance(data, dict):
+            raise CrivoError('coding must be an object')
+        required(data.get('reviewer'), 'reviewer')
+        if data.get('actor_type', 'human') not in ('human', 'agent'):
+            raise CrivoError('actor_type must be human or agent')
+        cid = uuid.uuid4().hex
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
+                raise NotFound('Record not found in this run')
+            row = db.execute('SELECT definition FROM taxonomies WHERE id=? AND run_id=?', (data.get('taxonomy_id'), rid)).fetchone()
+            if not row:
+                raise NotFound('Taxonomy not found in this run')
+            taxonomy.validate_coding(data, json.loads(row['definition']))
+            eligible = db.execute(
+                'SELECT data FROM eligibility_reviews WHERE record_id=? ORDER BY rowid DESC LIMIT 1', (record_id,)
+            ).fetchone()
+            if not eligible or json.loads(eligible['data'])['decision'] != 'retain':
+                raise CrivoError('Retain this paper in full-text eligibility before coding it')
+            latest = db.execute('SELECT id FROM codings WHERE record_id=? ORDER BY rowid DESC LIMIT 1', (record_id,)).fetchone()
+            previous = latest['id'] if latest else None
+            if data.get('expected_previous') != previous:
+                raise Conflict('Coding changed: reload history before saving')
+            saved = {**data, 'actor_type': data.get('actor_type', 'human'), 'supersedes': previous}
+            db.execute('INSERT INTO codings VALUES(?,?,?,?)', (cid, record_id, stamp(), encode(saved)))
+            self.event(db, rid, 'coding', {'coding_id': cid, 'record_id': record_id})
+        return {'id': cid, **saved}
+
     def annotate(self, rid, record_id, data):
         validate_annotation(data, self.run(rid)['snapshot']['method_snapshot'])
         aid = uuid.uuid4().hex
@@ -706,6 +767,7 @@ class Store:
             'run': run,
             'records': self.records(rid),
             'filters': self.filters(rid),
+            'taxonomies': self.taxonomies(rid),
             'imports': imports,
             'events': events,
         }

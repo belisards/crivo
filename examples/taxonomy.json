@@ -1,0 +1,87 @@
+{
+  "version": "0.1",
+  "name": "Article taxonomy · video recommendation and political exposure",
+  "fields": [
+    {"id": "platforms", "label": "Platforms studied", "type": "multi", "values": [
+      ["youtube", "YouTube"],
+      ["tiktok", "TikTok"],
+      ["instagram", "Instagram"],
+      ["other", "Other"]
+    ]},
+    {"id": "compared_platforms", "label": "Other platforms compared", "type": "text", "help": "Platforms analysed in the same study beyond the focus ones, e.g. Facebook, Reddit, Gab."},
+    {"id": "surface", "label": "Recommendation surface", "type": "multi", "values": [
+      ["up_next", "Up next / related / sidebar"],
+      ["home_feed", "Home page / feed"],
+      ["for_you", "For You feed"],
+      ["shorts_reels", "Shorts / Reels feed"],
+      ["search", "Search results"],
+      ["not_specified", "Not specified"]
+    ]},
+    {"id": "data_collection", "label": "Data collection", "type": "multi", "values": [
+      ["sock_puppet", "Sock-puppet audit (trained accounts)"],
+      ["crawl", "Recommendation crawl (logged out / API / crowdsourced)"],
+      ["user_traces", "User trace data (panels, extensions, donations, comments)"],
+      ["experiment", "Experiment with real users"],
+      ["survey_interviews", "Survey / interviews"],
+      ["observation", "Observation / walkthrough / ethnography"]
+    ]},
+    {"id": "personalization", "label": "Personalization", "type": "single", "values": [
+      ["none", "None (logged out / new user)"],
+      ["simulated", "Simulated users (personas, bots)"],
+      ["real_users", "Real users' accounts"]
+    ]},
+    {"id": "causal_identification", "label": "Causal identification", "type": "single", "help": "Randomization or a counterfactual that isolates the algorithm from user choices.", "values": [
+      ["yes", "Yes"],
+      ["no", "No"]
+    ]},
+    {"id": "evidence_level", "label": "Evidence level", "type": "multi", "values": [
+      ["algorithmic_output", "Algorithmic output"],
+      ["observed_exposure", "Observed exposure"],
+      ["reported_exposure", "Reported exposure / experience"],
+      ["engagement", "Engagement"],
+      ["networks", "Networks"],
+      ["attitudes_behaviour", "Attitudes / behaviour"]
+    ]},
+    {"id": "political_outcome", "label": "Political outcome", "type": "multi", "values": [
+      ["extremity", "Extremity / radicalization"],
+      ["partisan_lean", "Partisan lean / asymmetry"],
+      ["congeniality", "Congeniality / echo chamber"],
+      ["homogeneity", "Homogeneity / diversity"],
+      ["problematic_content", "Problematic content (misinformation, conspiracy)"],
+      ["actor_visibility", "Visibility of political actors"],
+      ["emotional_tone", "Emotional tone / sentiment"],
+      ["attitude_polarization", "Attitude polarization"]
+    ]},
+    {"id": "direction", "label": "Partisan direction found", "type": "single", "values": [
+      ["left", "Left"],
+      ["right", "Right"],
+      ["none", "No lean"],
+      ["mixed", "Mixed"],
+      ["not_assessed", "Not assessed"]
+    ]},
+    {"id": "country", "label": "Country / market", "type": "text", "help": "Comma-separated; 'global' when not restricted."},
+    {"id": "election", "label": "Election context", "type": "text", "help": "Which election, or 'none'."},
+    {"id": "duration", "label": "Observation over time", "type": "single", "values": [
+      ["snapshot", "Single snapshot"],
+      ["repeated", "Repeated / longitudinal"]
+    ]},
+    {"id": "content_classification", "label": "How political content was classified", "type": "multi", "values": [
+      ["channel_lists", "Channel / account lists"],
+      ["ml_nlp", "Machine learning / NLP"],
+      ["manual", "Manual coding"],
+      ["llm", "LLM"],
+      ["user_report", "Users' own reports"]
+    ]},
+    {"id": "main_finding", "label": "Main finding", "type": "single", "help": "For the map only; the synthesis never counts findings for or against (protocol 6.3).", "values": [
+      ["amplifies", "Algorithm amplifies"],
+      ["limited", "No / limited effect"],
+      ["mixed", "Mixed / conditional"]
+    ]},
+    {"id": "finding_summary", "label": "Finding in one line", "type": "text"},
+    {"id": "data_code", "label": "Data / code available", "type": "single", "values": [
+      ["yes", "Yes"],
+      ["partial", "Partial"],
+      ["no", "No"]
+    ]}
+  ]
+}

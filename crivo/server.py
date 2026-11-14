@@ -158,6 +158,7 @@ def handler(store):
                     'export': store.export,
                     'dedupe': store.deduplicate,
                     'filters': store.filters,
+                    'taxonomies': store.taxonomies,
                 }
                 if operation in routes:
                     return self.reply(200, routes[operation](rid))
@@ -190,6 +191,10 @@ def handler(store):
                     return self.reply(201, store.review_eligibility(rid, data['record_id'], review))
                 if operation == 'suggest':
                     return self.reply(201, store.suggest(rid, data['record_id'], self.suggestion_data(data['suggestion'])))
+                if operation == 'taxonomies':
+                    return self.reply(201, store.add_taxonomy(rid, data['taxonomy']))
+                if operation == 'code':
+                    return self.reply(201, store.code(rid, data['record_id'], self.annotation_data(data['coding'])))
                 if operation == 'resolve':
                     resolution = self.annotation_data(data['resolution'])
                     return self.reply(201, store.resolve_suggestion(rid, data['suggestion_id'], resolution))
