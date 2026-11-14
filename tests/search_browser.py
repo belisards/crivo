@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ]
             page.locator('#advancedConfig summary').click()
             page.locator('#config').fill(json.dumps(config))
-            page.get_by_role('button', name='Create run', exact=True).click()
+            page.get_by_role('button', name='Create project', exact=True).click()
             page.get_by_role('heading', name='OpenAlex UI fixture').wait_for()
             page.locator('#workspaceTools summary').click()
             page.locator('nav [data-view=search]').click()
