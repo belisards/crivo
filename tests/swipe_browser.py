@@ -98,6 +98,43 @@ with sync_playwright() as p:
     page.set_viewport_size({'width': 390, 'height': 844})
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.screenshot(path=str(tmp / 'swipe-phone-pt.png'), full_page=True)
+    context_run = store.create_run('Context suggestions', {**cfg, 'method': 'scoping_video', 'active_stage': 'full_text'})['id']
+    store.import_records(context_run, 'fixture', '', [{'title': 'Literature review for context'}])
+    context_id = store.records(context_run)[0]['id']
+    baseline = store.review_eligibility(
+        context_run,
+        context_id,
+        {
+            'decision': 'exclude',
+            'exclusion_code': 'E06',
+            'location': 'Methods',
+            'rationale': 'Review only',
+            'reviewer': 'Fixture',
+            'expected_previous': None,
+        },
+    )
+    store.suggest(
+        context_run,
+        context_id,
+        {
+            **agent,
+            'target': 'eligibility',
+            'expected_previous': baseline['id'],
+            'changes': {'decision': 'context', 'exclusion_code': '', 'tags': ['literature_review']},
+            'rationale': 'Keep this review for background.',
+        },
+    )
+    page.evaluate("localStorage.setItem('crivo-language', 'en')")
+    page.goto(f'{base}/runs/{context_run}/suggestions')
+    waiting(page, 1)
+    page.wait_for_function("() => document.getElementById('swipeCard').textContent.includes('Literature review')")
+    assert 'Context' in page.locator('#swipeCard').text_content()
+    assert 'Article tags' in page.locator('#swipeCard').text_content()
+    assert store.records(context_run)[0]['eligibility'][-1]['data']['decision'] == 'exclude'
+    page.locator('#swipeAccept').click()
+    waiting(page, 0)
+    accepted = store.records(context_run)[0]['eligibility'][-1]['data']
+    assert accepted['decision'] == 'context' and accepted['tags'] == ['literature_review']
     assert not errors, errors
     browser.close()
 print('SWIPE UI PASS; screenshots:', tmp)

@@ -28,7 +28,6 @@ class CollectionHistory(unittest.TestCase):
         b = {'title': 'Synthetic first study, second source', 'doi': '10.1234/example'}
         first = self.store.import_records(self.rid, 'manual', 'first', [a, a, b])
         second = self.store.import_records(self.rid, 'another source', 'repeat', [b, a])
-        self.store.deduplicate(self.rid, True)
         records = self.store.records(self.rid)
         history = self.store.collection_imports(self.rid)
         self.assertEqual([h['id'] for h in history], [first['import_id'], second['import_id']])
@@ -38,6 +37,27 @@ class CollectionHistory(unittest.TestCase):
         self.assertEqual([h['source'] for h in history], ['manual', 'another source'])
         self.assertNotIn('search', history[0])
         self.assertTrue(any(r['duplicate_of'] for r in records))
+
+    def test_automatic_doi_linking_preserves_decisions_and_run_isolation(self):
+        first = {'title': 'First source', 'doi': '10.1234/example'}
+        second = {'title': 'Another source', 'doi': 'https://doi.org/10.1234/EXAMPLE'}
+        self.store.import_records(self.rid, 'first', '', [first])
+        canonical = self.store.records(self.rid)[0]['id']
+        annotation = self.store.annotate(
+            self.rid,
+            canonical,
+            {'stage': 'title_abstract', 'decision': 'incerto', 'reviewer': 'A', 'rationale': 'Review', 'expected_previous': None},
+        )
+        other = self.store.create_run('other', self.config)['id']
+        self.store.import_records(other, 'other', '', [second])
+        self.store.import_records(self.rid, 'second', '', [second])
+        records = self.store.records(self.rid)
+        self.assertEqual(records[1]['duplicate_of'], canonical)
+        self.assertEqual(records[0]['annotations'][0]['id'], annotation['id'])
+        self.assertIsNone(self.store.records(other)[0]['duplicate_of'])
+        self.store.restore(self.rid, records[1]['id'])
+        self.store.import_records(self.rid, 'repeat', '', [second])
+        self.assertIsNone(self.store.records(self.rid)[1]['duplicate_of'])
 
     def test_zero_result_search_is_retained_without_transport_details(self):
         provenance = {

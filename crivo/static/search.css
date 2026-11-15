@@ -47,3 +47,11 @@ body:is([data-view="protocol"], [data-view="search"]) .run-header :is(#question,
  #search > h2 { margin-bottom:0; }
  .collection-execution { grid-template-columns:1fr; gap:8px; }
 }
+.collection-search-hint { margin:16px 0 8px; }
+.collection-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding-top:16px; border-top:1px solid var(--line); }
+.collection-pagination button { min-height:40px; }
+@media(max-width:760px) {
+ .collection-pagination { justify-content:center; }
+ .collection-pagination span[aria-live] { order:-1; width:100%; text-align:center; }
+ .collection-pagination button { flex:1; min-height:44px; }
+}

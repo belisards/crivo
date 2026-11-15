@@ -14,6 +14,11 @@ or application-specific imports. The only built-in provider is OpenAlex.
 
 ## Data model
 
+The selectable JBI scoping workflow is a software scaffold informed by JBI
+guidance, not a certification of adherence. PRISMA-ScR and PRISMA-S are reporting
+guidelines. Review-specific criteria and departures from guidance belong in the
+frozen protocol. Legacy method definitions remain available to preserve history.
+
 Runs freeze full configs/method manifests; imports preserve normalized/raw input;
 records have stable IDs and reversible links; provenance links every source
 occurrence; annotations preserve superseded judgments; events audit operations.
@@ -44,15 +49,19 @@ Install trusted Python packages exposing `crivo.plugins` entry points whose
 callable accepts a Registry. Register unique method IDs or search provider IDs.
 The core never downloads or installs code based on a review config.
 
-Method manifests specify id/version/name/description/guidance, stages, decisions,
-exclusion_codes and criterion fields. `excluir` requires an active code and quote.
-Assessments use meets/fails/uncertain. Runs freeze their manifests.
+New runs accept the built-in JBI scoping methodology. Its versioned manifest
+describes the authority, source, reporting guidelines and workflow components;
+it does not certify compliance. Other method identifiers, including custom
+extension methods, are rejected for new runs. Previously frozen method
+manifests remain readable and continue to govern their existing runs. Manifests
+specify stages, decisions, exclusion codes and criterion fields. `excluir`
+requires an active code and quote. Assessments use meets/fails/uncertain.
 
 Search callable: `(query_definition, config_snapshot) -> SearchResult` or a list
 of record dictionaries for simple adapters. SearchResult includes `records`,
 `provenance` and `raw_pages`; the three are persisted atomically. Providers must
 raise on incomplete retrieval. The bundled OpenAlex connector enforces this.
-The example plugin demonstrates a custom method only; no second connector ships.
+No second connector ships.
 
 ## HTTP composition contract
 

@@ -46,7 +46,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#protocolEditor [data-field=question]').fill('A revised question?')
             page.locator('#protocolEditor [data-field="pcc.population"]').fill('Updated population')
             terms = '  "exact phrase" AND (A OR B)\nNOT C  '
-            page.locator('#protocolQueries [data-field=query]').fill(terms)
+            page.locator('#protocolQueries [data-query="0"] > summary').click()
+            page.locator('#protocolQueries [data-query="0"] [data-field=query]').fill(terms)
             page.locator('#addStrategy').click()
             page.locator('#protocolQueries [data-query="1"] .collection-options').evaluate('(el) => el.open = true')
             page.locator('#protocolQueries [data-query="1"] [data-parameter=max_results]').fill('75')
@@ -62,8 +63,9 @@ with tempfile.TemporaryDirectory() as tmp:
             assert draft['queries'][0]['query'] == terms
             assert draft['queries'][1]['parameters'] == {'max_results': 75, 'filter': 'type:article'}
             # Invalid structured JSON and advanced JSON must never silently become a valid old draft.
+            page.locator('#protocolQueries [data-query="0"] > summary').click()
             parameters = page.locator('#protocolQueries [data-query="0"] [data-field=parameters]')
-            parameters.locator('xpath=ancestor::details').evaluate('(el) => el.open = true')
+            parameters.locator('xpath=ancestor::details[1]').evaluate('(el) => el.open = true')
             parameters.fill('{broken')
             page.locator('#addStrategy').click()
             assert page.locator('#protocolQueries [data-query]').count() == 2
@@ -79,9 +81,14 @@ with tempfile.TemporaryDirectory() as tmp:
             assert page.locator('#protocolEditor [data-field=question]').input_value() == 'A revised question?'
             page.once('dialog', lambda dialog: dialog.dismiss())
             page.locator('#closeDialog').click()
-            assert page.locator('#runDialog').is_visible()
+            assert page.locator('#inlineProtocolEditor').is_visible()
+            assert not page.locator('#runDialog').is_visible()
+            page.once('dialog', lambda dialog: dialog.dismiss())
+            page.evaluate("view('search')")
+            assert page.locator('#inlineProtocolEditor').is_visible()
+            assert page.locator('#protocolEditor [data-field=question]').input_value() == 'A revised question?'
             page.get_by_role('button', name='Create project', exact=True).click()
-            page.locator('#runDialog').wait_for(state='hidden')
+            page.locator('#inlineProtocolEditor').wait_for(state='hidden')
             revised = next(r for r in store.runs() if r['id'] != run)
             snapshot = store.run(revised['id'])['snapshot']
             assert snapshot['queries'][0]['query'] == terms

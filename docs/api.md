@@ -26,6 +26,7 @@ Cross-origin requests and unexpected `Host` headers are rejected. Errors return
 | GET | /api/runs/RUN/dedupe | exact matches and candidates preview |
 | POST | /api/runs/RUN/dedupe | `{}` → apply exact links |
 | POST | /api/runs/RUN/restore | `{record_id}` → remove duplicate link |
+| POST | /api/runs/RUN/related-records | `{record_id, other_run_id}` → possible matches and their source-run histories; read-only |
 | POST | /api/runs/RUN/annotate | `{record_id, annotation}` → judgment |
 | POST | /api/runs/RUN/search | `{provider, query_name}` → connector import |
 | GET | /api/runs/RUN/documents/DOC | attached full text; PDF inline, other types as plain text |
@@ -42,6 +43,10 @@ any other path outside `/api/` returns a JSON 404.
 Config requires string `version`, `question`, nonempty `criteria` object and
 `queries` array. Queries require `name`, `source`, `query`; additional filters,
 languages and date limits are retained. Method defaults to `scoping`.
+`ai_assistance` defaults to `copilot`: human and agent judgments share the same
+versioned history with their own reviewer and actor type. `peer_review` is reserved
+for future independent review and is currently rejected. Older frozen runs without
+this field continue to use copilot behavior without modifying their snapshots.
 Optional `active_stage` (one of the method stages) makes the interface show
 and filter decisions for that stage, e.g. `full_text` for a second-phase run.
 

@@ -1,5 +1,7 @@
 /* Structured editing is a projection of the complete protocol, never a replacement. */
 window.PROTOCOL_PT = {
+  'AI assistance': 'Assistência de IA', 'Copilot': 'Copiloto', 'Peer review (coming later)': 'Revisão independente (em breve)',
+  'Humans and AI work on the same annotation history; each contribution keeps its author.': 'Pessoas e IA trabalham no mesmo histórico de anotações; cada contribuição mantém sua autoria.',
   'Search filter': 'Filtro de busca', 'Sort order': 'Ordenação', 'Maximum records': 'Máximo de registros', 'Maximum pages': 'Máximo de páginas', 'Records per page': 'Registros por página', 'Collection options': 'Opções de coleta', 'Strategy names must be unique and nonempty.': 'Os nomes das estratégias devem ser únicos e não vazios.',
   'Title and abstract': 'Título e resumo', 'Full text': 'Texto completo',
   'Protocol version': 'Versão do protocolo', 'Research question': 'Pergunta de pesquisa',
@@ -18,7 +20,10 @@ window.PROTOCOL_PT = {
   'Discard this protocol draft?': 'Descartar este rascunho de protocolo?',
   'Search terms are kept exactly as entered. Check the syntax required by your source.': 'Os termos são preservados exatamente como digitados. Confira a sintaxe exigida pela fonte.',
   'Nested values use JSON to preserve their structure.': 'Valores aninhados usam JSON para preservar sua estrutura.',
-  'Review this strategy before collecting records.': 'Confira esta estratégia antes de coletar registros.'
+  'Review this strategy before collecting records.': 'Confira esta estratégia antes de coletar registros.',
+  'Overview': 'Visão geral', 'Scope': 'Escopo', 'Criteria': 'Critérios', 'Strategies': 'Estratégias',
+  'Shape your review': 'Defina sua revisão', 'Describe the question and scope, then refine your criteria and searches.': 'Descreva a pergunta e o escopo e refine os critérios e as buscas.',
+  'Edit strategy': 'Editar estratégia', 'Add a search strategy': 'Adicionar estratégia de busca'
 };
 window.ProtocolUI = (() => {
   let draft = {}, mounted = false, baseline = '', lastJSON = '';
@@ -28,6 +33,13 @@ window.ProtocolUI = (() => {
   const tr = value => typeof translateText === 'function' ? translateText(value) : value;
   const pretty = value => typeof value === 'string' ? value : JSON.stringify(value, null, 2);
   const field = (label, value, key, multiline = false) => `<label><span>${esc(label)}</span>${multiline ? `<textarea rows="3" data-field="${esc(key)}" data-no-translate>${esc(value ?? '')}</textarea>` : `<input data-field="${esc(key)}" value="${esc(value ?? '')}" data-no-translate>`}</label>`;
+  const languageCodes = ["aa","ab","ae","af","ak","am","an","ar","as","av","ay","az","ba","be","bg","bi","bm","bn","bo","br","bs","ca","ce","ch","co","cr","cs","cu","cv","cy","da","de","dv","dz","ee","el","en","eo","es","et","eu","fa","ff","fi","fj","fo","fr","fy","ga","gd","gl","gn","gu","gv","ha","he","hi","ho","hr","ht","hu","hy","hz","ia","id","ie","ig","ii","ik","io","is","it","iu","ja","jv","ka","kg","ki","kj","kk","kl","km","kn","ko","kr","ks","ku","kv","kw","ky","la","lb","lg","li","ln","lo","lt","lu","lv","mg","mh","mi","mk","ml","mn","mr","ms","mt","my","na","nb","nd","ne","ng","nl","nn","no","nr","nv","ny","oc","oj","om","or","os","pa","pi","pl","ps","pt","qu","rm","rn","ro","ru","rw","sa","sc","sd","se","sg","si","sk","sl","sm","sn","so","sq","sr","ss","st","su","sv","sw","ta","te","tg","th","ti","tk","tl","tn","to","tr","ts","tt","tw","ty","ug","uk","ur","uz","ve","vi","vo","wa","wo","xh","yi","yo","za","zh","zu"];
+  const languageNames = new Intl.DisplayNames([document.documentElement.lang || 'en'], {type: 'language'});
+  function languageField(value) {
+    const code = value || '';
+    const legacy = code && !languageCodes.includes(code) ? `<option value="${esc(code)}" selected>${esc(code)}</option>` : '';
+    return `<label><span>Language</span><select data-field="language" data-no-translate><option value="">—</option>${legacy}${languageCodes.map(item => `<option value="${item}" ${item === code ? 'selected' : ''}>${esc(languageNames.of(item))} (${item})</option>`).join('')}</select></label>`;
+  }
   function error(message = '') {
     $p('#protocolError').textContent = tr(message);
     $p('#config').setCustomValidity(tr(message));
@@ -63,19 +75,24 @@ window.ProtocolUI = (() => {
   }
   function validFields() {
     const invalid = $p('#protocolEditorFields').querySelector(':invalid');
-    if (invalid) { invalid.reportValidity(); return false; }
+    if (invalid) { for (let el = invalid.parentElement; el; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true; invalid.reportValidity(); return false; }
     return true;
   }
   function edit() {
     const stages = typeof methods === 'undefined' ? [] : (methods.find(m => m.id === $p('#methodSelect').value)?.stages || []);
     const stageOptions = [...new Set([...stages, ...(draft.active_stage ? [draft.active_stage] : [])])];
     const pcc = object(draft.pcc) ? draft.pcc : {};
-    $p('#protocolEditorFields').innerHTML = `<div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}
+    $p('#protocolEditorFields').innerHTML = `<div class="protocol-editor-intro"><span class="eyebrow">Protocol</span><h3>Shape your review</h3><p>Describe the question and scope, then refine your criteria and searches.</p></div><nav class="protocol-editor-nav" aria-label="Protocol sections"><button type="button" data-section="overview">Overview</button><button type="button" data-section="scope">Scope</button><button type="button" data-section="criteria">Criteria</button><button type="button" data-section="strategies">Strategies</button></nav><section class="protocol-editor-section" data-editor-section="overview"><div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}
       <label><span>Review stage</span><select data-field="active_stage"><option value="">Method default</option>${stageOptions.map(s => `<option value="${esc(s)}" ${s === draft.active_stage ? 'selected' : ''}>${esc(({title_abstract: 'Title and abstract', full_text: 'Full text'})[s] || s)}</option>`).join('')}</select></label></div>
-      ${field('Research question', draft.question, 'question', true)}
-      <section><h3>Scope (PCC)</h3><div class="protocol-form-grid">${['population', 'concept', 'context'].map(key => field(key[0].toUpperCase() + key.slice(1), pretty(pcc[key]) ?? '', `pcc.${key}`, true)).join('')}</div></section>
-      <section><h3>Eligibility criteria</h3><p class="muted">Nested values use JSON to preserve their structure.</p><div id="protocolCriteria"></div><button type="button" id="addCriterion" class="outline">Add criterion</button></section>
-      <section><h3>Search strategies</h3><p class="muted">Search terms are kept exactly as entered. Check the syntax required by your source.</p><div id="protocolQueries"></div><button type="button" id="addStrategy" class="outline">Add strategy</button></section>`;
+      <label><span>AI assistance</span><select data-field="ai_assistance"><option value="copilot">Copilot</option><option value="peer_review" disabled>Peer review (coming later)</option></select></label>
+      <p class="muted">Humans and AI work on the same annotation history; each contribution keeps its author.</p>
+      ${field('Research question', draft.question, 'question', true)}</section>
+      <section class="protocol-editor-section" data-editor-section="scope"><h3>Scope (PCC)</h3><div class="protocol-form-grid">${['population', 'concept', 'context'].map(key => field(key[0].toUpperCase() + key.slice(1), pretty(pcc[key]) ?? '', `pcc.${key}`, true)).join('')}</div></section>
+      <section class="protocol-editor-section" data-editor-section="criteria"><h3>Eligibility criteria</h3><p class="muted">Nested values use JSON to preserve their structure.</p><div id="protocolCriteria"></div><button type="button" id="addCriterion" class="outline">Add criterion</button></section>
+      <section class="protocol-editor-section" data-editor-section="strategies"><h3>Search strategies</h3><p class="muted">Search terms are kept exactly as entered. Check the syntax required by your source.</p><div id="protocolQueries"></div><button type="button" id="addStrategy" class="outline">Add strategy</button></section>`;
+    $p('#protocolEditorFields').querySelectorAll('[data-section]').forEach(button => button.addEventListener('click', () => {
+      $p(`[data-editor-section="${button.dataset.section}"]`).scrollIntoView({behavior: 'smooth', block: 'start'});
+    }));
     $p('#protocolEditorFields').querySelectorAll('[data-field]').forEach(input => input.addEventListener('input', () => {
       const key = input.dataset.field;
       if (key.startsWith('pcc.')) {
@@ -99,6 +116,8 @@ window.ProtocolUI = (() => {
       let name = 'strategy', n = 1;
       while (draft.queries.some(q => q.name === name)) name = `strategy_${++n}`;
       draft.queries.push({name, source: 'openalex', language: 'en', query: ''}); publish(); renderQueries();
+      const added = $p('#protocolQueries').lastElementChild;
+      added.open = true; added.scrollIntoView({behavior: 'smooth', block: 'nearest'}); added.querySelector('[data-field=name]').focus();
     };
   }
   function renderCriteria() {
@@ -128,7 +147,7 @@ window.ProtocolUI = (() => {
   }
   function renderQueries() {
     const queries = Array.isArray(draft.queries) ? draft.queries : [];
-    $p('#protocolQueries').innerHTML = queries.map((query, i) => `<section class="protocol-query" data-query="${i}"><div class="protocol-form-grid">${field('Strategy name', query.name, 'name')}${field('Source', query.source, 'source')}${field('Language', query.language, 'language')}</div>${field('Exact search terms', query.query, 'query', true)}${optionsMarkup(query)}<details><summary>Parameters (JSON)</summary>${field('Parameters (JSON)', query.parameters === undefined ? '' : JSON.stringify(query.parameters, null, 2), 'parameters', true)}</details><button type="button" class="outline remove-strategy">Remove strategy</button></section>`).join('');
+    $p('#protocolQueries').innerHTML = queries.map((query, i) => `<details class="protocol-query" data-query="${i}"><summary><span class="protocol-query-heading"><strong data-query-title>${esc(query.name || tr('Edit strategy'))}</strong><small data-query-meta>${esc([query.source, query.language].filter(Boolean).join(' · '))}</small></span><span class="protocol-query-action">Edit strategy</span></summary><div class="protocol-query-content"><div class="protocol-form-grid">${field('Strategy name', query.name, 'name')}${field('Source', query.source, 'source')}${languageField(query.language)}</div>${field('Exact search terms', query.query, 'query', true)}${optionsMarkup(query)}<details><summary>Parameters (JSON)</summary>${field('Parameters (JSON)', query.parameters === undefined ? '' : JSON.stringify(query.parameters, null, 2), 'parameters', true)}</details><button type="button" class="outline remove-strategy">Remove strategy</button></div></details>`).join('');
     $p('#protocolQueries').querySelectorAll('[data-query]').forEach((row, i) => {
       row.querySelectorAll('[data-field]').forEach(input => input.oninput = () => {
         const key = input.dataset.field;
@@ -142,7 +161,10 @@ window.ProtocolUI = (() => {
             input.setCustomValidity(duplicate ? tr('Strategy names must be unique and nonempty.') : '');
             if (duplicate) return;
           }
-          queries[i][key] = input.value; publish();
+          queries[i][key] = input.value;
+          if (key === 'name') row.querySelector('[data-query-title]').textContent = input.value;
+          if (key === 'source' || key === 'language') row.querySelector('[data-query-meta]').textContent = [queries[i].source, queries[i].language].filter(Boolean).join(' · ');
+          publish();
         }
       });
       row.querySelector('[data-field=source]').addEventListener('input', event => { row.querySelector('.collection-options')?.classList.toggle('hidden', event.target.value !== 'openalex'); });
@@ -177,7 +199,7 @@ window.ProtocolUI = (() => {
   function open(config) { mount(); draft = clone(config); publish(); edit(); baseline = fingerprint(); }
   function read() {
     if ($p('#config').value !== lastJSON && parseAdvanced()) edit();
-    if (!$p('#runForm').checkValidity()) throw Error(tr($p('#config').validationMessage || 'Enter valid JSON.'));
+    if (!validFields() || !$p('#runForm').checkValidity()) throw Error(tr($p('#config').validationMessage || 'Enter valid JSON.'));
     return clone(draft);
   }
   function render() {
@@ -186,6 +208,13 @@ window.ProtocolUI = (() => {
     const config = current.snapshot;
     const pairs = values => Object.entries(object(values) ? values : {}).map(([key, value]) => `<div class="protocol-fact"><dt data-no-translate>${esc(key)}</dt><dd data-no-translate>${esc(pretty(value))}</dd></div>`).join('');
     root.innerHTML = `<div class="protocol-question"><span class="eyebrow">Research question</span><h3 data-no-translate>${esc(config.question || '')}</h3><p><span>Protocol version</span> <strong data-no-translate>${esc(config.version || '')}</strong></p></div><div class="protocol-summary-grid"><section class="panel"><h3>Scope (PCC)</h3><dl>${pairs(config.pcc) || '<p>Not specified</p>'}</dl></section><section class="panel"><h3>Eligibility criteria</h3><dl>${pairs(config.criteria) || '<p>No criteria defined.</p>'}</dl></section></div><h3>Search strategies</h3><div class="protocol-strategies">${(config.queries || []).map((query, i) => `<article class="panel strategy-card"><h4 data-no-translate>${esc(query.name)}</h4><p data-no-translate>${esc(query.source)}${query.language ? ` · ${esc(query.language)}` : ''}</p><pre class="strategy-terms" data-no-translate>${esc(query.query)}</pre>${query.parameters === undefined ? '' : `<details><summary>Parameters (JSON)</summary><pre data-no-translate>${esc(JSON.stringify(query.parameters, null, 2))}</pre></details>`}<button type="button" class="outline" data-open-strategy="${i}">Use this strategy</button></article>`).join('') || '<p>No search strategies defined.</p>'}</div>`;
+    const framework = config.method_snapshot?.framework;
+    if (framework) {
+      const components = (framework.components || []).map(c => `<li>${esc(c.name)}</li>`).join('');
+      const guidelines = (framework.reporting_guidelines || []).map(g => `<a href="${esc(g.url)}" target="_blank" rel="noopener">${esc(g.name)}</a>`).join(' · ');
+      root.insertAdjacentHTML('afterbegin', `<section class="panel"><h3>Review methodology</h3><p><a href="${esc(framework.reference)}" target="_blank" rel="noopener">${esc(framework.title)}</a></p><ul>${components}</ul><p>Reporting guidelines: ${guidelines}</p><p>${esc(framework.compliance)}</p></section>`);
+    }
+    root.insertAdjacentHTML('afterbegin', '<p><strong>AI assistance:</strong> Copilot</p>');
     root.querySelectorAll('[data-open-strategy]').forEach(button => button.onclick = () => window.openSearchStrategy?.(config.queries[Number(button.dataset.openStrategy)].name));
   }
   return {mount, open, read, render, isDirty: () => mounted && fingerprint() !== baseline, mayClose: () => !mounted || fingerprint() === baseline || confirm(tr('Discard this protocol draft?'))};

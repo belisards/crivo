@@ -25,6 +25,7 @@ window.ExplorerUI = (() => {
   let state = {...blank};
   let sort = {key: 'title', dir: 1};
   let runId = null;
+  let resultsSelection = null;
   const el = id => document.getElementById(id);
   const ELIG = {retain: 'Retain', exclude: 'Exclude', uncertain: 'Unsure', context: 'Keep for context'};
 
@@ -58,6 +59,7 @@ window.ExplorerUI = (() => {
   }
   function matches(x) {
     const s = state;
+    if (resultsSelection && !resultsSelection.ids.has(x.id)) return false;
     if (s.q && !s.q.toLowerCase().split(/\s+/).every(word => x.haystack.includes(word))) return false;
     if (s.queue && x.queue !== s.queue) return false;
     if (s.ta && (s.ta === '-' ? x.ta : x.ta !== s.ta)) return false;
@@ -91,6 +93,7 @@ window.ExplorerUI = (() => {
     const codes = current.snapshot.method_snapshot.exclusion_codes || {};
     const has = key => rows.some(x => x[key]);
     el('explorerControls').innerHTML = `
+      ${resultsSelection ? `<div class="explore-selection"><strong>${esc(translateText('Results selection'))}:</strong> <span data-no-translate>${esc(resultsSelection.label)}</span> <button type="button" id="clearResultsSelection" class="outline">${esc(translateText('Clear selection'))}</button></div>` : ''}
       <label class="explore-search">Search records<input type="search" data-explore="q" value="${esc(state.q)}" placeholder="Search titles, abstracts, authors, DOIs and notes…"></label>
       ${select('queue', 'Queue', [['queue', 'In the review queue'], ['hidden', 'Hidden by keyword filters'], ['unverifiable', 'Unverifiable by filters'], ['duplicate', 'Linked duplicates']])}
       ${has('ta') ? select('ta', 'Title/abstract', [...distinct(rows, 'ta').map(d => [d, d]), ['-', 'Not decided']]) : ''}
@@ -102,6 +105,8 @@ window.ExplorerUI = (() => {
       ${distinct(rows, 'origin').length > 1 ? select('origin', 'Origin', distinct(rows, 'origin').map(o => [o, o])) : ''}
       <label class="explore-year">Year from<input type="number" inputmode="numeric" data-explore="from" value="${esc(state.from)}"></label>
       <label class="explore-year">Year to<input type="number" inputmode="numeric" data-explore="to" value="${esc(state.to)}"></label>`;
+    const clearSelection = el('clearResultsSelection');
+    if (clearSelection) clearSelection.onclick = () => { resultsSelection = null; render(); };
     el('explorerControls').querySelectorAll('[data-explore]').forEach(input => {
       input[input.tagName === 'SELECT' ? 'onchange' : 'oninput'] = () => { state[input.dataset.explore] = input.value.trim(); table(); };
     });
@@ -113,7 +118,7 @@ window.ExplorerUI = (() => {
     const all = records.map(row);
     shown = sorted(all.filter(matches));
     el('explorerCount').textContent = `Showing ${shown.length} of ${all.length} records`;
-    el('clearExplorer').disabled = Object.entries(state).every(([k, v]) => v === blank[k]);
+    el('clearExplorer').disabled = !resultsSelection && Object.entries(state).every(([k, v]) => v === blank[k]);
     const columns = [['title', 'Title'], ['year', 'Year'], ['queue', 'Queue'],
       ...(all.some(x => x.ta) ? [['ta', 'Title/abstract']] : []),
       ...(full ? [['elig', 'Eligibility'], ['coded', 'Coding']] : []),
@@ -157,13 +162,20 @@ window.ExplorerUI = (() => {
     Object.assign(PT, window.EXPLORER_PT);
     if (typeof PATTERNS_PT !== 'undefined' && !PATTERNS_PT.includes(window.EXPLORER_PT_PATTERNS[0])) PATTERNS_PT.unshift(...window.EXPLORER_PT_PATTERNS);
     if (!current || section !== 'explorer') return;
-    if (runId !== current.id) { state = {...blank}; runId = current.id; }
+    if (runId !== current.id) { state = {...blank}; resultsSelection = null; runId = current.id; }
     controls(records.map(row));
     table();
   }
 
-  el('clearExplorer').onclick = () => { state = {...blank}; render(); };
+  el('clearExplorer').onclick = () => { state = {...blank}; resultsSelection = null; render(); };
   el('exportExplorer').onclick = csv;
   window.addEventListener('crivo:view', event => { if (event.detail.section === 'explorer') render(); });
-  return {render};
+  function showResults(label, ids) {
+    if (!mayLeave()) return;
+    state = {...blank};
+    runId = current.id;
+    resultsSelection = {label, ids: new Set(ids)};
+    view('explorer');
+  }
+  return {render, showResults};
 })();

@@ -95,11 +95,10 @@ with tempfile.TemporaryDirectory() as tmp:
             for width in (1440, 768, 390):
                 page.set_viewport_size({'width': width, 'height': 1000})
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
-                assert page.locator('#runDialog').evaluate('(el) => el.scrollWidth <= el.clientWidth'), width
+                assert page.locator('#inlineProtocolEditor').evaluate('(el) => el.scrollWidth <= el.clientWidth'), width
                 page.evaluate('window.scrollTo(0, 0)')
-                page.locator('#runDialog').evaluate('(el) => el.scrollTop = 0')
                 page.screenshot(path=f'/tmp/crivo-protocol-form-{width}.png')
-            assert page.locator('#runDialog img').count() == 0
+            assert page.locator('#inlineProtocolEditor img').count() == 0
             assert page.evaluate('window.researchExecuted !== true')
             assert not errors, errors
             browser.close()

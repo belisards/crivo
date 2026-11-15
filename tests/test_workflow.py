@@ -40,21 +40,53 @@ class Workflow(unittest.TestCase):
             self.store.create_run('pilot', self.config)
         self.assertNotEqual(self.store.create_run('revised', self.config)['hash'], frozen['hash'])
 
+    def test_published_method_is_structured_and_legacy_methods_cannot_start_new_runs(self):
+        snapshot = self.store.run(self.run)['snapshot']
+        self.assertEqual(snapshot['method'], 'jbi_scoping')
+        framework = snapshot['method_snapshot']['framework']
+        self.assertEqual(framework['authority'], 'JBI')
+        self.assertEqual({x['name'] for x in framework['reporting_guidelines']}, {'PRISMA-ScR', 'PRISMA-S'})
+        self.assertIn('selection', {x['id'] for x in framework['components']})
+        for legacy in ('scoping', 'scoping_video', 'scoping_ugc'):
+            with self.assertRaisesRegex(ValueError, 'supported published'):
+                self.store.create_run('legacy-' + legacy, {**self.config, 'method': legacy})
+
+    def test_ai_assistance_defaults_to_copilot_and_peer_review_is_unavailable(self):
+        self.assertEqual(self.store.run(self.run)['snapshot']['ai_assistance'], 'copilot')
+        with self.assertRaisesRegex(ValueError, 'peer review'):
+            self.store.create_run('unsupported', {**self.config, 'ai_assistance': 'peer_review'})
+        with self.assertRaises(ValueError):
+            self.store.create_run('invalid', {**self.config, 'ai_assistance': 'other'})
+
+    def test_copilot_shares_history_and_preserves_authors(self):
+        self.load()
+        record = self.store.records(self.run)[0]['id']
+        base = {'stage': 'title_abstract', 'decision': 'incerto', 'rationale': 'Needs review'}
+        agent = self.store.annotate(
+            self.run, record, {**base, 'reviewer': 'agent/model-v1', 'actor_type': 'agent', 'expected_previous': None}
+        )
+        with self.assertRaisesRegex(ValueError, 'reload'):
+            self.store.annotate(self.run, record, {**base, 'reviewer': 'Alice', 'expected_previous': None})
+        self.store.annotate(self.run, record, {**base, 'reviewer': 'Alice', 'expected_previous': agent['id']})
+        history = self.store.records(self.run)[0]['annotations']
+        self.assertEqual(
+            [(a['data']['reviewer'], a['data']['actor_type']) for a in history], [('agent/model-v1', 'agent'), ('Alice', 'human')]
+        )
+
     def test_dedupe_preserves_raw_and_provenance(self):
         self.load()
         self.store.import_records(self.run, 'another source', 'query 2', self.sample)
         rows = self.store.records(self.run)
         self.assertEqual(len(rows), 6)
         self.assertEqual(len(rows[0]['sources']), 2)
-        preview = self.store.deduplicate(self.run)
-        self.assertEqual(len(preview['matches']), 1)
-        self.assertFalse(any(r['duplicate_of'] for r in self.store.records(self.run)))
-        self.store.deduplicate(self.run, True)
+        linked = [r for r in rows if r['duplicate_of']]
+        self.assertEqual(len(linked), 1)
+        self.assertEqual(linked[0]['duplicate_reason'], 'exact_doi')
         self.assertEqual(sum(bool(r['duplicate_of']) for r in self.store.records(self.run)), 1)
         export = self.store.export(self.run)
         self.assertEqual(export['imports'][0]['raw'], self.sample)
         self.assertEqual(len(export['records']), 6)
-        self.store.restore(self.run, preview['matches'][0]['record'])
+        self.store.restore(self.run, linked[0]['id'])
         self.assertFalse(any(r['duplicate_of'] for r in self.store.records(self.run)))
 
     def test_conflicting_dois_only_candidates(self):
@@ -66,6 +98,27 @@ class Workflow(unittest.TestCase):
         result = self.store.deduplicate(self.run, True)
         self.assertEqual(len(result['matches']), 0)
         self.assertEqual(len(result['candidates']), 1)
+
+    def test_related_records_keep_histories_separate(self):
+        first = {'title': 'A sufficiently long title for comparison', 'year': 2024, 'doi': '10.1234/example'}
+        second = {**first, 'abstract': 'Additional metadata'}
+        self.store.import_records(self.run, 'first', '', [first])
+        other_run = self.store.create_run('other run', self.config)['id']
+        self.store.import_records(other_run, 'second', '', [second])
+        source_id = self.store.records(self.run)[0]['id']
+        other_id = self.store.records(other_run)[0]['id']
+        self.store.annotate(
+            other_run,
+            other_id,
+            {'stage': 'title_abstract', 'decision': 'incerto', 'reviewer': 'A', 'rationale': 'Review', 'expected_previous': None},
+        )
+        result = self.store.related_records(self.run, source_id, other_run)
+        self.assertEqual(result['matches'][0]['reason'], 'exact_doi')
+        self.assertEqual(result['matches'][0]['record']['annotations'][0]['data']['reviewer'], 'A')
+        self.assertEqual(self.store.records(self.run)[0]['annotations'], [])
+        self.assertEqual(len(self.store.records(other_run)[0]['annotations']), 1)
+        with self.assertRaisesRegex(ValueError, 'different run'):
+            self.store.related_records(self.run, source_id, self.run)
 
     def test_annotations_history_conflicts_and_run_isolation(self):
         self.load()
@@ -96,14 +149,16 @@ class Workflow(unittest.TestCase):
         custom.update(id='custom', name='Custom method', decisions=['keep', 'defer'])
         self.store.registry.methods['custom'] = custom
         self.config['method'] = 'custom'
-        r = self.store.create_run('custom', self.config)
+        with self.assertRaisesRegex(ValueError, 'supported published'):
+            self.store.create_run('custom', self.config)
+        r = self.store.run(self.run)
         self.store.registry.search['fixture'] = lambda query, config: self.sample
         self.store.search(r['id'], 'fixture', 'illustrative-en')
         record = self.store.records(r['id'])[0]
         self.store.annotate(
             r['id'],
             record['id'],
-            {'decision': 'keep', 'stage': 'title_abstract', 'reviewer': 'agent', 'actor_type': 'agent', 'rationale': 'Example'},
+            {'decision': 'incerto', 'stage': 'title_abstract', 'reviewer': 'agent', 'actor_type': 'agent', 'rationale': 'Example'},
         )
         custom['decisions'].append('mutated')
         self.assertNotIn('mutated', self.store.run(r['id'])['snapshot']['method_snapshot']['decisions'])

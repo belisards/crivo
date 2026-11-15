@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "method": "scoping",
+  "method": "jbi_scoping",
   "question": "How do empirical studies investigate recommendation systems and political exposure?",
   "pcc": {"population": "Users, audit accounts and recommended content", "concept": "Recommendation and political exposure", "context": "Public social video platforms"},
   "criteria": {

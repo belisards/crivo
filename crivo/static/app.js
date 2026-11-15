@@ -57,6 +57,10 @@ function switchReviewStep(step) {
 
 
 function mayLeave() {
+  if (!$('#inlineProtocolEditor').hidden) {
+    if (creatingRun || !window.ProtocolUI.mayClose()) return false;
+    closeRunEditor();
+  }
   return !saving && (!dirty || confirm(translateText('Discard this unsaved assessment?')));
 }
 
@@ -111,7 +115,7 @@ function movePaper(offset) {
 
 const template = {
   version: '1.0.0',
-  method: 'scoping',
+  method: 'jbi_scoping',
   question: 'What evidence exists about the phenomenon of interest?',
   pcc: {population: 'Define units of analysis', concept: 'Define the concept', context: 'Define the context'},
   criteria: {
@@ -179,6 +183,7 @@ function syncNav() {
 }
 
 function view(name) {
+  if (name === 'screen' && !$('#inlineProtocolEditor').hidden && !mayLeave()) return;
   if (name !== 'screen') {
     if (!mayLeave()) return;
     if (dirty) { dirty = false; renderPaper(); }
@@ -198,7 +203,7 @@ function view(name) {
 // /runs/RUN/SECTION, where the screening section is `screen` (or `eligibility` / `coding`
 // for full-text runs) and may end with /RECORD. Other views keep the current URL.
 
-const SECTIONS = ['overview', 'explorer', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
+const SECTIONS = ['overview', 'explorer', 'results', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
 
 function routePath() {
   if (section !== 'screen') return `/runs/${current.id}/${section}`;
@@ -383,6 +388,7 @@ async function refresh(runId = current?.id) {
 }
 
 function render() {
+  window.ResultsUI?.render();
   window.ProtocolUI?.render();
   renderSearch();
   renderFlow();
@@ -814,7 +820,7 @@ function eligibilityForm(record, method, data) {
       <p class="muted">Give a reason and a supporting quote or page / section reference. Missing information is not an exclusion reason.</p>
     </div>
     <label>Reason / notes<textarea name="rationale" rows="3" placeholder="Explain an exclusion or leave a note for coding…">${esc(data.rationale || '')}</textarea></label>
-    <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label></details>
+    <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label></details>
     <details class="shortcut-help"><summary>Keyboard shortcuts</summary><p><kbd>R</kbd> Retain · <kbd>E</kbd> Exclude · <kbd>U</kbd> Unsure<br><kbd>1–9</kbd> Exclusion reason · <kbd>J</kbd>/<kbd>K</kbd> Next / previous<br><kbd>Ctrl+Enter</kbd> Save & next · <kbd>F</kbd> Focus mode</p><p class="muted">Letter shortcuts work outside text fields. Click outside the PDF to use review shortcuts.</p></details>
     <div class="save"><span id="draftStatus" class="muted" role="status">Choose a decision, then save</span><div class="review-actions"><button>Save decision</button><button name="advance" value="next">Save & next</button></div></div>
   </form>`;
@@ -879,7 +885,7 @@ function taxonomyForm(record, taxonomy, data) {
         ${chip('radio', 'basis', 'full_text', 'Full text', basis === 'full_text')}${chip('radio', 'basis', 'abstract', 'Abstract only', basis === 'abstract')}</div></fieldset>
       ${taxonomy.definition.fields.map(field).join('')}
       <label>Notes<textarea name="summary" rows="2">${esc(data.summary || '')}</textarea></label>
-      <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label></details>
+      <details><summary>Reviewer</summary><label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label></details>
       <div class="save"><span id="draftStatus" class="muted" role="status">Saved locally, with history</span><div class="review-actions"><button>Save coding</button><button name="advance" value="next" class="outline">Save & next</button></div></div>
     </form>`;
 }
@@ -918,7 +924,7 @@ function assessmentForm(record, method, data) {
       <div class="formgrid">
         <label>Decision<select name="decision">${options(decisions, defaultDecision)}</select></label>
         <label>Stage<select name="stage">${options(method.stages, data.stage || stage() || method.stages[0])}</select></label>
-        <label>Reviewer<input name="reviewer" required value="${esc(data.reviewer || 'Local reviewer')}"></label>
+        <label>Reviewer<input name="reviewer" required value="${esc(data.actor_type === 'agent' ? 'Local reviewer' : (data.reviewer || 'Local reviewer'))}"></label>
         ${coding ? '' : `<label>Exclusion reason<select name="exclusion_code"><option value="">Select if excluding</option>${exclusionOptions}</select></label>`}
       </div>
       <label>Rationale<textarea name="rationale" required rows="2">${esc(data.rationale || '')}</textarea></label>
@@ -1103,12 +1109,33 @@ window.openCollectedRecord = id => {
 
 // ---- Runs, import, deduplication and search ---------------------------------
 
-function openRun(config = template) {
+function closeRunEditor() {
+  const inline = $('#inlineProtocolEditor');
+  if (!inline.hidden) {
+    $('#runDialog').append($('#runForm'));
+    inline.hidden = true;
+    $('#protocol').classList.remove('protocol-editing');
+  } else if ($('#runDialog').open) $('#runDialog').close();
+}
+
+function openRun(config = template, inline = false) {
   if (!mayLeave()) return;
   if (dirty) { dirty = false; renderPaper(); }
-  $('#methodSelect').value = config.method || 'scoping';
+  if (!methods.some(method => method.id === config.method && method.selectable)) config.method = 'jbi_scoping';
+  $('#methodSelect').value = config.method;
   window.ProtocolUI.open(config);
-  $('#runDialog').showModal();
+  if (inline) {
+    $('#inlineProtocolEditor').append($('#runForm'));
+    $('#inlineProtocolEditor').hidden = false;
+    $('#protocol').classList.add('protocol-editing');
+    $('#runForm .section-title h2').textContent = 'Edit parameters';
+    $('#closeDialog').textContent = 'Cancel';
+    $('#inlineProtocolEditor').scrollIntoView({block: 'start'});
+  } else {
+    $('#runForm .section-title h2').textContent = 'Create a named project';
+    $('#closeDialog').textContent = 'Close';
+    $('#runDialog').showModal();
+  }
 }
 
 function requireRun() {
@@ -1121,9 +1148,9 @@ $('#forkRun').onclick = () => {
   const config = structuredClone(current.snapshot);
   delete config.method_snapshot;
   config.version += '-revision';
-  openRun(config);
+  openRun(config, true);
 };
-$('#closeDialog').onclick = () => { if (!creatingRun && window.ProtocolUI.mayClose()) $('#runDialog').close(); };
+$('#closeDialog').onclick = () => { if (!creatingRun && window.ProtocolUI.mayClose()) closeRunEditor(); };
 $('#runDialog').addEventListener('cancel', event => { if (creatingRun || !window.ProtocolUI.mayClose()) event.preventDefault(); });
 
 $('#runForm').onsubmit = safe(async event => {
@@ -1136,7 +1163,7 @@ $('#runForm').onsubmit = safe(async event => {
     config.method = $('#methodSelect').value;
     current = await api('runs', {name: new FormData(event.target).get('name'), config});
     selected = null;
-    $('#runDialog').close();
+    closeRunEditor();
     section = 'search';
     window.SearchUI.reset();
     pushNext = true;
@@ -1222,7 +1249,7 @@ $('#mobileSave').onclick = submitNext;
 $('#previousPaper').onclick = () => movePaper(-1);
 $('#nextPaper').onclick = () => movePaper(1);
 window.addEventListener('beforeunload', event => {
-  if (dirty || saving || creatingRun || ($('#runDialog').open && window.ProtocolUI?.isDirty())) {
+  if (dirty || saving || creatingRun || (($('#runDialog').open || !$('#inlineProtocolEditor').hidden) && window.ProtocolUI?.isDirty())) {
     event.preventDefault(); event.returnValue = '';
   }
 });
@@ -1353,7 +1380,7 @@ document.addEventListener('keydown', event => {
   }
   try {
     methods = await api('methods');
-    $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+    $('#methodSelect').innerHTML = methods.filter(m => m.selectable).map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
     window.ProtocolUI.mount();
     await applyRoute(true);
   } catch (error) {

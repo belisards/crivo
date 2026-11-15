@@ -210,7 +210,8 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(code, 0)
         run = json.loads(out)['id']
         self.assertEqual(json.loads(self.crivo('import', run, str(ROOT / 'examples/records.json'), '--source', 'demo')[1])['added'], 6)
-        self.assertEqual(len(json.loads(self.crivo('dedupe', run)[1])['matches']), 1)
+        self.assertEqual(len(json.loads(self.crivo('dedupe', run)[1])['matches']), 0)
+        self.assertEqual(sum(bool(r['duplicate_of']) for r in json.loads(self.crivo('records', run)[1])), 1)
         record = json.loads(self.crivo('records', run)[1])[0]['id']
         pdf = Path(self.tmp.name) / 'paper.pdf'
         pdf.write_bytes(b'%PDF-1.4 x')

@@ -89,6 +89,16 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#searchHistory summary').click()
             page.locator('#searchHistory details [data-import-id]').click()
             page.locator('#searchResults').get_by_text('Unlinked manual fixture', exact=True).wait_for()
+            store.import_records(rid, 'fixture', 'pagination', [{'title': f'Page fixture {i:02}'} for i in range(30)])
+            page.reload()
+            page.locator('#searchHistory summary').click()
+            page.locator('#searchHistory details [data-import-id]').last.click()
+            assert page.locator('#searchResults [data-collected-record]').count() == 25
+            page.get_by_role('button', name='Next page', exact=True).click()
+            assert page.locator('#searchResults [data-collected-record]').count() == 5
+            page.get_by_role('button', name='Previous page', exact=True).click()
+            assert page.locator('#searchResults [data-collected-record]').count() == 25
+            page.locator('#searchHistory details [data-import-id]').first.click()
             page.get_by_role('button', name='Review paper', exact=True).click()
             page.locator('#paper').get_by_text('Unlinked manual fixture', exact=True).first.wait_for()
             page.locator('#workspaceTools summary').click()

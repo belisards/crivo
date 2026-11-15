@@ -8,7 +8,9 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/protocol.css">
   <link rel="stylesheet" href="/search.css">
+  <link rel="stylesheet" href="/import.css">
   <link rel="stylesheet" href="/explorer.css">
+  <link rel="stylesheet" href="/results.css">
   <link rel="stylesheet" href="/suggestions.css">
 </head>
 <body data-view="screen">
@@ -20,6 +22,7 @@
       <button data-view="overview">Overview</button>
       <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
       <button data-view="explorer">Explorer</button>
+      <button data-view="results">Results</button>
       <button data-view="suggestions">Suggestions<span id="suggestionCount" class="step-count"></span></button>
       <details id="workspaceTools" class="workspace-tools">
         <summary>Tools</summary>
@@ -110,6 +113,10 @@
       <div id="explorerTable" class="table-wrap"></div>
     </section>
 
+    <section id="results" class="view hidden" aria-label="Results">
+      <div id="resultsContent"></div>
+    </section>
+
     <section id="suggestions" class="view hidden" aria-label="Suggestions">
       <div class="section-title"><h2>Suggestions</h2><span id="suggestionPosition" class="muted" aria-live="polite"></span></div>
       <div id="swipeDeck" class="swipe-deck"></div>
@@ -128,14 +135,15 @@
 
     <section id="protocol" class="view hidden">
       <div class="collection-nav" aria-label="Research planning"><button class="active" data-collection-view="protocol" aria-current="page">Research plan</button><button class="outline" data-collection-view="search">Search & results</button></div>
-      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Revise as a new project</button></div>
+      <div class="section-title"><h2>Research plan</h2><button id="forkRun">Edit parameters</button></div>
       <div id="protocolSummary"></div>
       <details class="protocol-advanced"><summary>Technical snapshot & hash</summary><pre id="snapshot"></pre></details>
+      <div id="inlineProtocolEditor" hidden></div>
     </section>
 
     <section id="duplicates" class="view hidden">
       <div class="section-title"><h2>Deduplication</h2><button id="scan">Preview matches</button></div>
-      <p class="muted">Links exact DOI or title + year matches. Originals are kept.</p>
+      <p class="muted">Exact DOI matches are linked automatically on import. Preview other matches below. Originals are kept.</p>
       <div id="priorDedupe"></div>
       <div id="dedupeResult"></div>
       <button id="applyDedupe" class="hidden">Apply exact matches</button>
@@ -196,7 +204,6 @@
       <label>Review method<select id="methodSelect"></select></label>
       <div id="protocolEditor"></div>
       <details id="advancedConfig" class="protocol-advanced"><summary>Advanced JSON configuration</summary><label>Versioned parameters (JSON)<textarea id="config" rows="17" spellcheck="false"></textarea></label></details>
-      <p class="muted">Each project freezes criteria, queries and the selected method. Records are imported separately.</p>
       <button id="createRunButton">Create project</button>
     </form>
   </dialog>
@@ -205,7 +212,9 @@
   <script src="/app.js"></script>
   <script src="/protocol.js"></script>
   <script src="/search.js"></script>
+  <script src="/import.js"></script>
   <script src="/explorer.js"></script>
+  <script src="/results.js"></script>
   <script src="/suggestions.js"></script>
 </body>
 </html>

@@ -72,10 +72,42 @@ SCOPING_UGC = {
     },
 }
 
+# A workflow scaffold informed by an established methodology, not certification
+# that a particular review satisfies it. Eligibility remains protocol-specific.
+JBI_SCOPING = {
+    **SCOPING,
+    'id': 'jbi_scoping',
+    'version': '1.0.0',
+    'name': 'JBI scoping review',
+    'description': (
+        'Scoping review informed by JBI methodology; use PRISMA-ScR and PRISMA-S for reporting. '
+        'Document adaptations; selecting this option does not establish compliance.'
+    ),
+    'selectable': True,
+    'framework': {
+        'authority': 'JBI',
+        'title': 'JBI methodology for scoping reviews',
+        'reference': 'https://doi.org/10.11124/JBIES-20-00167',
+        'reporting_guidelines': [
+            {'name': 'PRISMA-ScR', 'url': 'https://www.prisma-statement.org/scoping'},
+            {'name': 'PRISMA-S', 'url': 'https://www.prisma-statement.org/prisma-search'},
+        ],
+        'components': [
+            {'id': 'question', 'name': 'Review question and PCC', 'configuration': ['question', 'pcc']},
+            {'id': 'eligibility', 'name': 'Eligibility criteria', 'configuration': ['criteria']},
+            {'id': 'search', 'name': 'Search strategy and sources', 'configuration': ['queries']},
+            {'id': 'selection', 'name': 'Evidence selection', 'stages': ['title_abstract', 'full_text']},
+            {'id': 'charting', 'name': 'Data charting', 'configuration': ['article_tags']},
+            {'id': 'reporting', 'name': 'Presentation and reporting', 'guidelines': ['PRISMA-ScR', 'PRISMA-S']},
+        ],
+        'compliance': 'Not assessed; report adaptations and completed procedures.',
+    },
+}
+
 
 class Registry:
     def __init__(self):
-        self.methods = {'scoping': SCOPING, 'scoping_video': SCOPING_VIDEO, 'scoping_ugc': SCOPING_UGC}
+        self.methods = {'scoping': SCOPING, 'scoping_video': SCOPING_VIDEO, 'scoping_ugc': SCOPING_UGC, 'jbi_scoping': JBI_SCOPING}
         from .openalex import OpenAlex
 
         self.search = {'openalex': OpenAlex()}

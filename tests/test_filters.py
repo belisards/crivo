@@ -144,7 +144,7 @@ class Interfaces(unittest.TestCase):
             definition = {'name': 'Video', 'terms': ['video*']}
             status, preview = post(base + '/preview', {'filter': definition})
             self.assertEqual(status, 200)
-            self.assertEqual(sum(preview['counts'].values()), 6)
+            self.assertEqual(sum(preview['counts'].values()), 5)
             status, created = post(base, {'filter': definition})
             self.assertEqual(status, 201)
             with urlopen(base) as response:

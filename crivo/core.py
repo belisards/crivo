@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import filters as keyword
 from . import taxonomy
-from .dedupe import classify
+from .dedupe import classify, doi
 from .errors import Conflict, CrivoError, NotFound
 from .plugins import ARTICLE_TAGS, Registry
 from .search import SearchResult
@@ -102,6 +102,8 @@ def required(value, name):
 def validate_config(config, registry):
     if not isinstance(config, dict):
         raise CrivoError('config must be an object')
+    if config.get('ai_assistance', 'copilot') != 'copilot':
+        raise CrivoError('Only copilot AI assistance is available; peer review is not yet supported')
     for key in ('version', 'question'):
         required(config.get(key), key)
     if not isinstance(config.get('criteria'), dict) or not config['criteria']:
@@ -117,7 +119,9 @@ def validate_config(config, registry):
         if query['name'] in names:
             raise CrivoError('Query names must be unique within a run')
         names.add(query['name'])
-    method = registry.method(config.get('method', 'scoping'))
+    method = registry.method(config.get('method', 'jbi_scoping'))
+    if method['id'] != 'jbi_scoping':
+        raise CrivoError('New runs require a supported published review methodology')
     if 'active_stage' in config and config['active_stage'] not in method['stages']:
         raise CrivoError('active_stage must be one of the method stages')
     return method
@@ -185,10 +189,10 @@ def validate_eligibility(data, method):
 
 
 # What a change suggestion may replace, and which fields of the judgment it builds on carry over.
-CHANGE_FIELDS = {'annotation': ('decision', 'exclusion_code', 'checks'), 'eligibility': ('decision', 'exclusion_code')}
+CHANGE_FIELDS = {'annotation': ('decision', 'exclusion_code', 'checks', 'tags'), 'eligibility': ('decision', 'exclusion_code', 'tags')}
 CARRIED = {
-    'annotation': ('stage', 'decision', 'exclusion_code', 'quote', 'checks'),
-    'eligibility': ('decision', 'exclusion_code', 'quote', 'location'),
+    'annotation': ('stage', 'decision', 'exclusion_code', 'quote', 'checks', 'tags'),
+    'eligibility': ('decision', 'exclusion_code', 'quote', 'location', 'tags'),
 }
 
 
@@ -255,7 +259,7 @@ class Store:
     def create_run(self, name, config):
         required(name, 'name')
         method = validate_config(config, self.registry)
-        snapshot = json.loads(encode({**config, 'method': method['id'], 'method_snapshot': method}))
+        snapshot = json.loads(encode({'ai_assistance': 'copilot', **config, 'method': method['id'], 'method_snapshot': method}))
         rid = uuid.uuid4().hex
         with self.connect() as db:
             if db.execute('SELECT 1 FROM runs WHERE name=?', (name.strip(),)).fetchone():
@@ -285,6 +289,12 @@ class Store:
         iid = uuid.uuid4().hex
         added = 0
         with self.connect() as db:
+            doi_canonical = {}
+            for row in db.execute('SELECT id, data FROM records WHERE run_id=? AND duplicate_of IS NULL ORDER BY rowid', (rid,)):
+                key = doi(json.loads(row['data']).get('doi'))
+                if key:
+                    doi_canonical.setdefault(key, row['id'])
+            linked = []
             db.execute('INSERT INTO imports VALUES(?,?,?,?,?,?,?)', (iid, rid, stamp(), source, query, encode(records), digest(records)))
             if search_result is not None:
                 db.execute(
@@ -295,12 +305,21 @@ class Store:
                 existing = db.execute('SELECT id FROM records WHERE run_id=? AND fingerprint=?', (rid, fingerprint)).fetchone()
                 record_id = existing['id'] if existing else uuid.uuid4().hex
                 if not existing:
+                    key = doi(record.get('doi'))
+                    canonical = doi_canonical.get(key) if key else None
                     db.execute(
-                        'INSERT INTO records(id,run_id,data,fingerprint) VALUES(?,?,?,?)', (record_id, rid, encode(record), fingerprint)
+                        'INSERT INTO records(id,run_id,data,fingerprint,duplicate_of,duplicate_reason) VALUES(?,?,?,?,?,?)',
+                        (record_id, rid, encode(record), fingerprint, canonical, 'exact_doi' if canonical else None),
                     )
+                    if canonical:
+                        linked.append({'record': record_id, 'canonical': canonical, 'reason': 'exact_doi'})
+                    elif key:
+                        doi_canonical[key] = record_id
                     added += 1
                 db.execute('INSERT INTO provenance VALUES(?,?,?)', (record_id, iid, index))
             self.event(db, rid, 'import', {'import_id': iid, 'added': added, 'received': len(records)})
+            if linked:
+                self.event(db, rid, 'dedupe', {'matches': linked, 'candidates': [], 'automatic': True, 'import_id': iid})
         return {'import_id': iid, 'added': added, 'received': len(records)}
 
     def record_prior_deduplication(self, rid, import_id, data):
@@ -420,6 +439,21 @@ class Store:
             item['filtered_out'] = any(f['outcome'] == 'filtered_out' for f in item['filters'])
             result.append(item)
         return result
+
+    def related_records(self, rid, record_id, other_run_id):
+        """Find possible copies in another run without modifying either history."""
+        if rid == other_run_id:
+            raise CrivoError('Choose a different run')
+        record = next((item for item in self.records(rid) if item['id'] == record_id), None)
+        if record is None:
+            raise NotFound('Record not found in run')
+        other_run = self.run(other_run_id)
+        matches = []
+        for other in self.records(other_run_id):
+            reason = classify(record['data'], other['data'])
+            if reason:
+                matches.append({'reason': reason, 'record': other})
+        return {'run': other_run, 'matches': matches}
 
     def filters(self, rid):
         with self.connect() as db:
@@ -565,9 +599,12 @@ class Store:
             raise CrivoError('checks must be a non-empty object')
         sid = uuid.uuid4().hex
         with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
             if not db.execute('SELECT 1 FROM records WHERE id=? AND run_id=?', (record_id, rid)).fetchone():
                 raise NotFound('Record not found in this run')
             based_on, base = self.latest_judgments(db, record_id, target, data.get('stage'))
+            if 'expected_previous' in data and data['expected_previous'] != based_on:
+                raise Conflict('The judgment changed before this suggestion was queued')
             proposed = proposal(data, base)
             checked = {**proposed, 'reviewer': 'check', 'rationale': 'check'}
             if target == 'annotation':

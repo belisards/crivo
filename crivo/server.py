@@ -27,8 +27,12 @@ STATIC_FILES = {
     '/protocol.css': 'protocol.css',
     '/search.js': 'search.js',
     '/search.css': 'search.css',
+    '/import.js': 'import.js',
+    '/import.css': 'import.css',
     '/explorer.js': 'explorer.js',
     '/explorer.css': 'explorer.css',
+    '/results.js': 'results.js',
+    '/results.css': 'results.css',
     '/suggestions.js': 'suggestions.js',
     '/suggestions.css': 'suggestions.css',
     '/i18n.js': 'i18n.js',
@@ -36,7 +40,7 @@ STATIC_FILES = {
 }
 # Interface paths that load the single-page app, which then restores the section from the URL.
 SPA_ROUTE = re.compile(
-    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|suggestions|search|protocol|duplicates|filters|import))?)/?'
+    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|results|suggestions|search|protocol|duplicates|filters|import))?)/?'
 )
 log = logging.getLogger('crivo.server')
 
@@ -180,6 +184,8 @@ def handler(store):
                 rid, operation = parts[2:]
                 if operation == 'filters':
                     return self.reply(201, store.add_filter(rid, data['filter']))
+                if operation == 'related-records':
+                    return self.reply(200, store.related_records(rid, data['record_id'], data['other_run_id']))
                 if operation == 'import':
                     return self.reply(201, store.import_records(rid, data['source'], data.get('query', ''), data['records']))
                 if operation == 'dedupe':

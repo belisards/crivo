@@ -25,12 +25,17 @@ window.SEARCH_PT = {
   'Imported record': 'Registro importado', 'Linked duplicate': 'Duplicata vinculada',
   'Hidden by filter': 'Oculto por filtro', 'Review paper': 'Revisar artigo',
   'Untitled record': 'Registro sem título', 'Recorded query': 'Consulta registrada', 'No query recorded.': 'Nenhuma consulta registrada.',
+  'Previous page': 'Página anterior', 'Next page': 'Próxima página', 'Showing': 'Exibindo', 'of': 'de',
+  'No search strategies have been saved.': 'Nenhuma estratégia de busca foi salva.', 'Edit research plan': 'Editar plano de pesquisa',
+  'Review the saved terms and limits before running this search.': 'Revise os termos e limites salvos antes de executar esta busca.',
 };
 window.SearchUI = (() => {
   let runId = null;
   let selectedQuery = '';
   let selectedImport = null;
   let knownImports = new Set();
+  let resultsPage = 0;
+  const pageSize = 25;
   const el = id => document.getElementById(id);
   const protectedText = value => `<span data-no-translate>${esc(String(value ?? ''))}</span>`;
   const queries = () => current?.snapshot.queries || [];
@@ -41,7 +46,7 @@ window.SearchUI = (() => {
   };
   const selected = () => queries().find(q => q.name === el('searchQuery').value);
   const matches = (item, query) => query && item.search?.query_name === query.name && item.search?.provider === query.source;
-  function reset() { runId = null; selectedQuery = ''; selectedImport = null; knownImports = new Set(); }
+  function reset() { runId = null; selectedQuery = ''; selectedImport = null; knownImports = new Set(); resultsPage = 0; }
   function context() {
     const snapshot = current?.snapshot;
     el('searchContext').innerHTML = `<div class="collection-context-head"><h3>Research plan</h3><button type="button" class="outline" data-search-protocol>View protocol</button></div>` + (snapshot ?
@@ -51,17 +56,18 @@ window.SearchUI = (() => {
   }
   function selection() {
     const query = selected();
-    if (selectedQuery !== (query?.name || '')) { selectedImport = null; el('searchStatus').textContent = ''; }
+    if (selectedQuery !== (query?.name || '')) { selectedImport = null; resultsPage = 0; el('searchStatus').textContent = ''; }
     selectedQuery = query?.name || '';
     const button = el('executeSearch');
     button.hidden = !query || query.source !== 'openalex';
     button.disabled = searchBusy || !query || query.source !== 'openalex';
     if (!query) {
-      el('searchParameters').innerHTML = '<p class="muted">Select a saved search strategy to see its terms and results.</p>';
+      el('searchParameters').innerHTML = '<p class="muted">No search strategies have been saved.</p><button type="button" class="outline" data-search-protocol>Edit research plan</button>';
+      el('searchParameters').querySelector('[data-search-protocol]').onclick = () => view('protocol');
     } else {
       const options = query.parameters || {};
       el('searchParameters').innerHTML = `<div class="collection-strategy-meta"><span><b>Source</b> ${protectedText(query.source)}</span><span><b>Language</b> ${query.language ? protectedText(query.language) : '<span>Not specified</span>'}</span></div>
-        <h3>Search terms</h3><p class="collection-terms" data-no-translate>${esc(query.query)}</p>
+        <p class="muted collection-search-hint">Review the saved terms and limits before running this search.</p><h3>Search terms</h3><p class="collection-terms" data-no-translate>${esc(query.query)}</p>
         ${query.source === 'openalex' ? `<details><summary>Search limits</summary><dl class="collection-limits"><dt>Maximum records</dt><dd>${esc(options.max_results ?? 1000)}</dd><dt>Maximum pages</dt><dd>${esc(options.max_pages ?? 10)}</dd><dt>Records per page</dt><dd>${esc(options.per_page ?? 100)}</dd>${options.filter ? `<dt>Source filters</dt><dd data-no-translate>${esc(options.filter)}</dd>` : ''}${options.sort ? `<dt>Sort order</dt><dd data-no-translate>${esc(options.sort)}</dd>` : ''}</dl></details>` : '<p>This source uses file import. Run the strategy at the source, then import its results.</p><button type="button" class="outline" data-search-import>Import results</button>'}
         <details><summary>Exact strategy configuration</summary><pre>${esc(JSON.stringify(query, null, 2))}</pre></details>`;
       el('searchParameters').querySelector('[data-search-import]')?.addEventListener('click', () => view('import'));
@@ -77,7 +83,7 @@ window.SearchUI = (() => {
     if (!imports().some(item => item.id === selectedImport && (matches(item, selected()) || !item.search?.query_name))) selectedImport = runs[0]?.id || null;
     const row = item => `<button type="button" class="collection-execution ${item.id === selectedImport ? 'active' : ''}" data-import-id="${esc(item.id)}" aria-pressed="${item.id === selectedImport}"><span data-no-translate>${esc(dateLabel(item.created))} · ${esc(item.source)}</span><span><b>${esc(item.received)}</b> <span>retrieved</span> · <b>${item.added == null ? '—' : esc(item.added)}</b> <span>added</span></span><span>View results</span></button>`;
     el('searchHistory').innerHTML = `<h3>Search executions</h3>${runs.length ? runs.map(row).join('') : '<p class="muted">No executions for this strategy yet.</p>'}` + (manual.length ? `<details ${manual.some(item => item.id === selectedImport) ? 'open' : ''}><summary>Other imports</summary><p class="muted">These imports are not linked to a named search strategy.</p>${manual.map(row).join('')}</details>` : '');
-    el('searchHistory').querySelectorAll('[data-import-id]').forEach(button => button.onclick = () => { selectedImport = button.dataset.importId; history(); });
+    el('searchHistory').querySelectorAll('[data-import-id]').forEach(button => button.onclick = () => { if (selectedImport !== button.dataset.importId) resultsPage = 0; selectedImport = button.dataset.importId; history(); });
     results();
   }
   function results() {
@@ -85,7 +91,11 @@ window.SearchUI = (() => {
     if (!item) { el('searchResults').innerHTML = '<h3>Results</h3><p class="muted">Select an execution to inspect its records.</p>'; return; }
     const ids = new Set(item.record_ids);
     const found = records.filter(record => ids.has(record.id));
-    el('searchResults').innerHTML = `<div class="collection-context-head"><h3>Results <span class="tag">${found.length}</span></h3><span class="tag">${item.search?.complete ? 'Complete search' : item.search ? 'Imported record' : 'Manual import'}</span></div><p class="muted" data-no-translate>${esc(dateLabel(item.created))} · ${esc(item.source)}</p><details><summary>Recorded query</summary>${item.query ? `<p class="collection-terms" data-no-translate>${esc(item.query)}</p>` : '<p class="muted">No query recorded.</p>'}</details>` + (found.length ? `<ul class="collection-results">${found.map(record => `<li><div><strong data-no-translate>${esc(record.data.title || 'Untitled record')}</strong><p class="muted" data-no-translate>${esc(record.data.year || '')}${record.data.doi ? ' · ' + esc(record.data.doi) : ''}</p><div class="collection-flags"><span class="tag">Imported record</span>${record.duplicate_of ? '<span class="tag">Linked duplicate</span>' : ''}${record.filtered_out ? '<span class="tag">Hidden by filter</span>' : ''}</div></div><button type="button" class="outline" data-collected-record="${esc(record.id)}">Review paper</button></li>`).join('')}</ul>` : '<p class="muted">No records were returned by this execution.</p>');
+    const pages = Math.max(1, Math.ceil(found.length / pageSize));
+    resultsPage = Math.min(resultsPage, pages - 1);
+    const visible = found.slice(resultsPage * pageSize, (resultsPage + 1) * pageSize);
+    el('searchResults').innerHTML = `<div class="collection-context-head"><h3>Results <span class="tag">${found.length}</span></h3><span class="tag">${item.search?.complete ? 'Complete search' : item.search ? 'Imported record' : 'Manual import'}</span></div><p class="muted" data-no-translate>${esc(dateLabel(item.created))} · ${esc(item.source)}</p><details><summary>Recorded query</summary>${item.query ? `<p class="collection-terms" data-no-translate>${esc(item.query)}</p>` : '<p class="muted">No query recorded.</p>'}</details>` + (found.length ? `<ul class="collection-results">${visible.map(record => `<li><div><strong data-no-translate>${esc(record.data.title || 'Untitled record')}</strong><p class="muted" data-no-translate>${esc(record.data.year || '')}${record.data.doi ? ' · ' + esc(record.data.doi) : ''}</p><div class="collection-flags"><span class="tag">Imported record</span>${record.duplicate_of ? '<span class="tag">Linked duplicate</span>' : ''}${record.filtered_out ? '<span class="tag">Hidden by filter</span>' : ''}</div></div><button type="button" class="outline" data-collected-record="${esc(record.id)}">Review paper</button></li>`).join('')}</ul>${pages > 1 ? `<div class="collection-pagination"><button type="button" class="outline" data-results-page="previous" ${resultsPage === 0 ? 'disabled' : ''}>Previous page</button><span aria-live="polite"><span>Showing</span> ${resultsPage * pageSize + 1}–${Math.min((resultsPage + 1) * pageSize, found.length)} <span>of</span> ${found.length}</span><button type="button" class="outline" data-results-page="next" ${resultsPage === pages - 1 ? 'disabled' : ''}>Next page</button></div>` : ''}` : '<p class="muted">No records were returned by this execution.</p>');
+    el('searchResults').querySelectorAll('[data-results-page]').forEach(button => button.onclick = () => { resultsPage += button.dataset.resultsPage === 'next' ? 1 : -1; results(); el('searchResults').querySelector('[data-results-page]')?.focus(); });
     el('searchResults').querySelectorAll('[data-collected-record]').forEach(button => button.onclick = () => window.openCollectedRecord(button.dataset.collectedRecord));
   }
   function render() {
