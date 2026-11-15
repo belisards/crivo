@@ -46,15 +46,14 @@ class Workflow(unittest.TestCase):
         rows = self.store.records(self.run)
         self.assertEqual(len(rows), 6)
         self.assertEqual(len(rows[0]['sources']), 2)
-        preview = self.store.deduplicate(self.run)
-        self.assertEqual(len(preview['matches']), 1)
-        self.assertFalse(any(r['duplicate_of'] for r in self.store.records(self.run)))
-        self.store.deduplicate(self.run, True)
+        linked = [r for r in rows if r['duplicate_of']]
+        self.assertEqual(len(linked), 1)
+        self.assertEqual(linked[0]['duplicate_reason'], 'exact_doi')
         self.assertEqual(sum(bool(r['duplicate_of']) for r in self.store.records(self.run)), 1)
         export = self.store.export(self.run)
         self.assertEqual(export['imports'][0]['raw'], self.sample)
         self.assertEqual(len(export['records']), 6)
-        self.store.restore(self.run, preview['matches'][0]['record'])
+        self.store.restore(self.run, linked[0]['id'])
         self.assertFalse(any(r['duplicate_of'] for r in self.store.records(self.run)))
 
     def test_conflicting_dois_only_candidates(self):

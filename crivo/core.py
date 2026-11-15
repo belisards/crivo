@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import filters as keyword
 from . import taxonomy
-from .dedupe import classify
+from .dedupe import classify, doi
 from .errors import Conflict, CrivoError, NotFound
 from .plugins import ARTICLE_TAGS, Registry
 from .search import SearchResult
@@ -285,6 +285,12 @@ class Store:
         iid = uuid.uuid4().hex
         added = 0
         with self.connect() as db:
+            doi_canonical = {}
+            for row in db.execute('SELECT id, data FROM records WHERE run_id=? AND duplicate_of IS NULL ORDER BY rowid', (rid,)):
+                key = doi(json.loads(row['data']).get('doi'))
+                if key:
+                    doi_canonical.setdefault(key, row['id'])
+            linked = []
             db.execute('INSERT INTO imports VALUES(?,?,?,?,?,?,?)', (iid, rid, stamp(), source, query, encode(records), digest(records)))
             if search_result is not None:
                 db.execute(
@@ -295,12 +301,21 @@ class Store:
                 existing = db.execute('SELECT id FROM records WHERE run_id=? AND fingerprint=?', (rid, fingerprint)).fetchone()
                 record_id = existing['id'] if existing else uuid.uuid4().hex
                 if not existing:
+                    key = doi(record.get('doi'))
+                    canonical = doi_canonical.get(key) if key else None
                     db.execute(
-                        'INSERT INTO records(id,run_id,data,fingerprint) VALUES(?,?,?,?)', (record_id, rid, encode(record), fingerprint)
+                        'INSERT INTO records(id,run_id,data,fingerprint,duplicate_of,duplicate_reason) VALUES(?,?,?,?,?,?)',
+                        (record_id, rid, encode(record), fingerprint, canonical, 'exact_doi' if canonical else None),
                     )
+                    if canonical:
+                        linked.append({'record': record_id, 'canonical': canonical, 'reason': 'exact_doi'})
+                    elif key:
+                        doi_canonical[key] = record_id
                     added += 1
                 db.execute('INSERT INTO provenance VALUES(?,?,?)', (record_id, iid, index))
             self.event(db, rid, 'import', {'import_id': iid, 'added': added, 'received': len(records)})
+            if linked:
+                self.event(db, rid, 'dedupe', {'matches': linked, 'candidates': [], 'automatic': True, 'import_id': iid})
         return {'import_id': iid, 'added': added, 'received': len(records)}
 
     def record_prior_deduplication(self, rid, import_id, data):

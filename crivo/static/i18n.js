@@ -201,6 +201,7 @@ const PT = {
   'Revise as a new project': 'Revisar em um novo projeto',
   'This snapshot is frozen. Revise the version and create a new named project to change criteria or queries.': 'Este retrato está congelado. Altere a versão e crie um novo projeto para mudar critérios ou consultas.',
   'Deduplication': 'Deduplicação',
+  'Exact DOI matches are linked automatically on import. Preview other matches below. Originals are kept.': 'Correspondências exatas de DOI são vinculadas automaticamente na importação. Confira outras correspondências abaixo. Os originais são preservados.',
   'Preview matches': 'Conferir correspondências',
   'Explorer': 'Explorador',
   'Explore all records →': 'Explorar todos os registros →',

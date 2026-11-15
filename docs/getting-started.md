@@ -50,8 +50,9 @@ source returned.
 
 ## 4. Link duplicates
 
-*Deduplication* → **Preview matches**. Exact DOI matches, and exact title + year
-without conflicting DOIs, can be linked; similar titles are only listed as
+Exact DOI matches are linked automatically as records are imported. In
+*Deduplication* → **Preview matches**, exact title + year matches without
+conflicting DOIs can be linked; similar titles are only listed as
 candidates for you to judge. Linking never deletes anything and can be undone.
 
 ## 5. Narrow with keyword filters (optional)
