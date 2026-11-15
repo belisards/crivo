@@ -210,6 +210,11 @@ const PT = {
   'Run search & import': 'Buscar e importar',
   'Searching OpenAlex…': 'Buscando no OpenAlex…',
   'OpenAlex search completed.': 'Busca no OpenAlex concluída.',
+  'Checking the result count…': 'Conferindo o total de resultados…',
+  'Searching…': 'Buscando…',
+  'Search completed.': 'Busca concluída.',
+  'Search databases': 'Buscar nas bases',
+  'No installed connector runs this source. Import its results instead.': 'Nenhum conector instalado executa esta fonte. Importe os resultados.',
   'THE LITERATURE WORKSPACE': 'O ESPAÇO DA REVISÃO',
   '● Local workspace': '● Espaço local',
   '● Private workspace': '● Espaço privado',
@@ -439,6 +444,8 @@ const EN = {
 };
 
 const PATTERNS_PT = [
+  [/^(\d+) results reported\. Retrieve and import all of them\?$/, '$1 resultados informados. Recuperar e importar todos?'],
+  [/^(\d+) results reported\. Nothing was imported\.$/, '$1 resultados informados. Nada foi importado.'],
   [/^AI NOTE · (.+)$/, 'NOTA DA IA · $1'],
   [/^AI: Retain for coding$/, 'IA: reter'],
   [/^AI: Exclude$/, 'IA: excluir'],

@@ -1369,17 +1369,24 @@ $('#searchForm').onsubmit = safe(async event => {
   const runId = current.id;
   const queryName = $('#searchQuery').value;
   const query = current.snapshot.queries.find(q => q.name === queryName);
-  if (query?.source !== 'openalex') throw Error('Choose an OpenAlex strategy to run a search.');
+  if (!SearchUI.runnable(query)) throw Error('No installed connector runs this source. Import its results instead.');
   searchBusy = true;
   const button = $('#executeSearch');
   button.disabled = true;
-  $('#searchStatus').textContent = 'Searching OpenAlex…';
+  $('#searchStatus').textContent = 'Checking the result count…';
   try {
-    const result = await api(`runs/${runId}/search`, {provider: 'openalex', query_name: queryName});
+    // One single-record request first, so nobody pages through a database by accident.
+    const preview = await api(`runs/${runId}/search`, {provider: query.source, query_name: queryName, count_only: true});
+    if (!confirm(translateText(`${preview.reported_count} results reported. Retrieve and import all of them?`))) {
+      $('#searchStatus').textContent = translateText(`${preview.reported_count} results reported. Nothing was imported.`);
+      return;
+    }
+    $('#searchStatus').textContent = 'Searching…';
+    const result = await api(`runs/${runId}/search`, {provider: query.source, query_name: queryName});
     if (current?.id === runId) {
       await refresh(runId);
       $('#searchStatus').textContent = `${result.received} records retrieved. Complete search saved with provenance.`;
-      notice('OpenAlex search completed.');
+      notice('Search completed.');
     }
   } catch (error) {
     if (current?.id === runId) $('#searchStatus').textContent = error.message;
