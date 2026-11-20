@@ -41,6 +41,10 @@ const PT = {
   'History & provenance': 'Histórico e proveniência',
 
   'Results': 'Resultados',
+  'Dimension': 'Dimensão', 'Move left': 'Mover para a esquerda',
+  'Add dimension': 'Adicionar dimensão', 'Remove dimension': 'Remover dimensão',
+  'Clear selection': 'Limpar seleção',
+  'Click a category, connection or answer to open its papers in Explorer.': 'Clique em uma categoria, conexão ou resposta para abrir seus artigos no Explorador.',
   'Co-occurrence map': 'Mapa de coocorrências', 'papers': 'artigos',
   'Not enough coded dimensions to draw the map.': 'Não há dimensões codificadas suficientes para desenhar o mapa.',
   'Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.': 'As conexões mostram artigos que compartilham duas categorias. Um artigo pode aparecer em várias conexões; as larguras não são aditivas nem causais. Passe o cursor para ver as contagens.',

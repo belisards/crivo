@@ -171,11 +171,11 @@ window.ExplorerUI = (() => {
   el('exportExplorer').onclick = csv;
   window.addEventListener('crivo:view', event => { if (event.detail.section === 'explorer') render(); });
   function showResults(label, ids) {
-    if (!mayLeave()) return;
+    if (!current || !mayLeave()) return;
     state = {...blank};
     runId = current.id;
     resultsSelection = {label, ids: new Set(ids)};
     view('explorer');
   }
-  return {render, showResults};
+  return {render, showResults, openSelection: (ids, label) => showResults(label, ids)};
 })();

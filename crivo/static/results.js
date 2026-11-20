@@ -1,11 +1,15 @@
 // Summarize the latest coding per retained paper, without mixing taxonomy versions.
 window.ResultsUI = (() => {
-  let actor = 'all';
+  let actor = 'all', mapKey = null, maps = [];
   const t = text => translateText(text);
   let selections = [];
   function selection(label, items) {
     const index = selections.push({label, ids: items.map(item => item.record.id)}) - 1;
     return `data-results-selection="${index}"`;
+  }
+  function dimensionControls(definition, map, index) {
+    const available = definition.fields.filter(field => field.type !== 'text');
+    return `<div class="results-dimensions">${map.fields.map((id, dimension) => `<label><span>${esc(t('Dimension'))} ${dimension + 1}</span><select data-map="${index}" data-dimension="${dimension}">${available.map(field => `<option value="${esc(field.id)}" ${field.id === id ? 'selected' : ''} ${field.id !== id && map.fields.includes(field.id) ? 'disabled' : ''}>${esc(field.label)}</option>`).join('')}</select><button type="button" class="outline" data-move-map="${index}" data-dimension="${dimension}" ${dimension === 0 ? 'disabled' : ''}>${esc(t('Move left'))}</button><button type="button" class="outline" data-remove-map="${index}" data-dimension="${dimension}" ${map.fields.length <= 2 ? 'disabled' : ''}>${esc(t('Remove dimension'))}</button></label>`).join('')}<button type="button" class="outline" data-add-map="${index}" ${map.fields.length >= available.length ? 'disabled' : ''}>${esc(t('Add dimension'))}</button></div>`;
   }
   // Display-only aliases; original coding text remains unchanged and available below the chart.
   const countries = {
@@ -76,7 +80,7 @@ window.ResultsUI = (() => {
     }
     const nodes = columns.map((column, col) => column.map(node => `<g tabindex="0" role="button" aria-label="${esc(`${node.label}: ${node.count} ${t('papers')}`)}" ${selection(node.label, items.filter(item => values(item, fields[col]).includes(node.id)))}><rect x="${xs[col] - 7}" y="${node.y - 12}" width="14" height="24" rx="4"/><text x="${col === last ? xs[col] + 15 : xs[col] - 15}" y="${node.y + 4}" text-anchor="${col === last ? 'start' : 'end'}">${esc(node.label)} (${node.count})</text><title>${esc(node.label)}: ${node.count} ${esc(t('papers'))}</title></g>`).join('')).join('');
     const headings = fields.map((field, col) => `<text class="map-heading" x="${xs[col]}" y="18" text-anchor="middle">${esc(field.label)}</text>`).join('');
-    return `<section class="results-map"><div class="results-card-head"><h3>${esc(title)}</h3><span>${esc(t('Co-occurrence map'))}</span></div><p class="muted"><span data-no-translate>${esc(fields.map(field => field.label).join(' → '))}</span></p><p class="muted">${esc(t('Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.'))} ${esc(t('Select a node or connection to explore those papers. Missing and unclear responses are omitted from the map.'))}</p><div class="results-map-scroll"><svg class="results-sankey" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(t('Co-occurrences between') + ' ' + fields.map(field => field.label).join(' · '))}">${headings}<g class="map-links">${paths.join('')}</g><g class="map-nodes">${nodes}</g></svg></div><details class="results-detail"><summary>${esc(t('View connections and counts'))}</summary><ul class="results-link-list">${linkRows.join('')}</ul></details></section>`;
+    return `<section class="results-map"><div class="results-card-head"><h3>${esc(title)}</h3><span>${esc(t('Co-occurrence map'))}</span></div><p class="muted"><span data-no-translate>${esc(fields.map(field => field.label).join(' → '))}</span></p><p class="muted">${esc(t('Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.'))} ${esc(t('Select a node or connection to explore those papers. Missing and unclear responses are omitted from the map.'))}</p><div class="results-map-scroll"><svg class="results-sankey" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(t('Co-occurrences between') + ' ' + fields.map(field => field.label).join(' · '))}">${headings}<g class="map-links">${paths.join('')}</g><g class="map-nodes">${nodes}</g></svg></div><details class="results-detail"><summary>${esc(t('View connections and counts'))}</summary><ul class="results-link-list">${linkRows.join('')}</ul></details></section>`;
   }
   function render() {
     if (section !== 'results') return;
@@ -86,6 +90,13 @@ window.ResultsUI = (() => {
     if (!current || !taxonomy) {
       target.innerHTML = `<div class="empty">${esc(t('Add an article taxonomy to see results.'))}</div>`;
       return;
+    }
+    const key = JSON.stringify([current.id, taxonomy.id]);
+    if (key !== mapKey) {
+      mapKey = key; actor = 'all';
+      const available = taxonomy.definition.fields.filter(field => field.type !== 'text').map(field => field.id);
+      maps = hints(taxonomy.definition).maps.map(map => ({...map, fields: [...new Set(map.fields || [])].filter(id => available.includes(id))})).filter(map => map.fields.length >= 2);
+      if (!maps.length && available.length >= 2) maps = [{fields: available.slice(0, 3)}];
     }
     const eligible = records.filter(r => !r.duplicate_of && !r.filtered_out && eligibilityOf(r)?.data.decision === 'retain');
     const coded = eligible.map(record => ({record, coding: record.codings?.at(-1)}))
@@ -149,13 +160,33 @@ window.ResultsUI = (() => {
       <div class="results-summary"><div><strong>${coded.length} / ${eligible.length}</strong><span>${esc(t('retained papers coded with this version'))}</span></div><div><strong>${human}</strong><span>${esc(t('human codings'))}</span></div><div><strong>${coded.length - human}</strong><span>${esc(t('agent codings — review needed'))}</span></div></div>
       <label class="results-filter">${esc(t('Show codings'))} <select id="resultsActor"><option value="all">${esc(t('All codings'))}</option><option value="human">${esc(t('Human'))}</option><option value="agent">${esc(t('Agent'))}</option></select></label>
       <p class="muted">${esc(t('Agent codings are pre-fills and may require review. Counts use answered papers as the denominator.'))}</p>
-      ${hint.maps.map(map => cooccurrenceMap(items, taxonomy.definition, map)).join('')}
+      ${maps.map((map, index) => dimensionControls(taxonomy.definition, map, index) + cooccurrenceMap(items, taxonomy.definition, map)).join('')}
       <div class="results-section-heading"><h3>${esc(t('Results by question'))}</h3><p class="muted">${esc(t('Explore the answers for each dimension.'))}</p></div>
       <div class="results-grid">${cards}</div>`;
     target.querySelectorAll('[data-results-selection]').forEach(element => {
       const open = () => { const choice = selections[Number(element.dataset.resultsSelection)]; window.ExplorerUI.showResults(choice.label, choice.ids); };
       element.addEventListener('click', open);
       if (element.namespaceURI === 'http://www.w3.org/2000/svg') element.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
+    });
+    target.querySelectorAll('select[data-map]').forEach(select => {
+      select.onchange = () => { maps[select.dataset.map].fields[select.dataset.dimension] = select.value; render(); };
+    });
+    target.querySelectorAll('[data-move-map]').forEach(button => {
+      button.onclick = () => {
+        const fields = maps[button.dataset.moveMap].fields, index = Number(button.dataset.dimension);
+        [fields[index - 1], fields[index]] = [fields[index], fields[index - 1]];
+        render();
+      };
+    });
+    target.querySelectorAll('[data-remove-map]').forEach(button => {
+      button.onclick = () => { maps[button.dataset.removeMap].fields.splice(Number(button.dataset.dimension), 1); render(); };
+    });
+    target.querySelectorAll('[data-add-map]').forEach(button => {
+      button.onclick = () => {
+        const map = maps[button.dataset.addMap];
+        map.fields.push(taxonomy.definition.fields.find(field => field.type !== 'text' && !map.fields.includes(field.id)).id);
+        render();
+      };
     });
     target.querySelector('#resultsActor').value = actor;
     target.querySelector('#resultsActor').onchange = event => { actor = event.target.value; render(); };
