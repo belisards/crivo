@@ -3,7 +3,6 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from crivo.core import Store
 from crivo.errors import Conflict, CrivoError
@@ -15,9 +14,8 @@ class ContextTags(unittest.TestCase):
             store = Store(Path(folder) / 'review.sqlite')
             config = {'version': '0.16', 'question': 'Q', 'criteria': {'context': 'Video UGC'}, 'queries': [], 'active_stage': 'full_text'}
             # Simulate runs frozen by an earlier Crivo release.
-            with patch('crivo.core.validate_config', side_effect=lambda cfg, reg: reg.method(cfg.get('method', 'scoping'))):
-                old = store.create_run('Old', config)['id']
-                new = store.create_run('New', {**config, 'method': 'scoping_video'})['id']
+            old = store.create_run('Old', config)['id']
+            new = store.create_run('New', {**config, 'method': 'scoping_video'})['id']
             for run in [old, new]:
                 store.import_records(run, 'fixture', '', [{'title': 'Review of recommendations'}])
             old_record = store.records(old)[0]['id']
@@ -68,8 +66,7 @@ class ContextTags(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store = Store(Path(folder) / 'review.sqlite')
             config = {'version': '0.16', 'question': 'Q', 'criteria': {'context': 'Video UGC'}, 'queries': [], 'method': 'scoping_video'}
-            with patch('crivo.core.validate_config', side_effect=lambda cfg, reg: reg.method(cfg['method'])):
-                run = store.create_run('New', config)['id']
+            run = store.create_run('New', config)['id']
             store.import_records(run, 'fixture', '', [{'title': 'Review'}])
             record = store.records(run)[0]['id']
             old = store.review_eligibility(

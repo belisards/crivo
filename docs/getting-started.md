@@ -14,29 +14,51 @@ Or run it from a clone without installing anything: `python -m crivo serve`.
 Open <http://127.0.0.1:8765>. Your workspace lives in `.workspace/crivo.sqlite`
 in the current folder; use `crivo --db PATH ...` to keep it elsewhere.
 
-The header has three destinations: **Overview** for progress, **Review** for
-reading and decisions, and **Tools** for setup, searches, imports, filters and
-exports. On a phone, open the menu to reach these destinations.
+The header has four destinations: **Home** for progress and the research plan,
+**Library** for collecting and organizing papers, **Review** for decisions and
+AI suggestions, and **Findings** for synthesis and exports. On a phone, open the menu to reach these destinations.
 
 ## 2. Create a run
 
 A **run** is one version of your review: question, eligibility criteria, search
-queries and screening method, frozen when you create it. Open **Tools → Create a run**,
-name it (e.g. *Pilot · November*) and fill in the question, PCC scope, criteria and
-named search strategies. Each strategy keeps its source, language and exact query
+queries and screening method, frozen when you create it. Open **Project → Create a project**,
+name it (e.g. *Pilot · November*) and follow the steps: question and scope,
+eligibility criteria, then search strategies. Review the confirmation before
+creating the frozen project. Each strategy keeps its source, language and exact query
 text. OpenAlex collection options have their own fields. **Advanced JSON
-configuration** remains available for custom settings or to paste
+configuration** is available on the confirmation step for custom settings or to paste
 [`examples/protocol.json`](../examples/protocol.json); revisions preserve fields
 that the form does not expose.
 
-Changing your mind later is expected: use **Revise as a new run** on the
-*Research plan* page. The earlier run and all its decisions stay intact.
+Changing your mind later is expected: use **Create a new version** under
+**Home → Research plan**. The earlier run and all its decisions stay intact. The project selector keeps one
+name; the version selector shows the protocol version, stage, and run number.
+New versions start with an empty queue: import the records to assess under the
+new criteria. Prior judgments are never treated as decisions in the new version.
+
+## Consolidate existing work
+
+Upgrading preserves every existing run as its own project until you explicitly
+group related histories. Inspect `crivo projects` and `crivo runs`, then prepare
+a JSON membership map containing each selected run's `project_id` and `position`.
+Include every version of each participating project and the target project.
+
+```sh
+crivo consolidate TARGET_PROJECT membership.json
+crivo rename-project TARGET_PROJECT 'My review' --expected-previous 'Old name'
+```
+
+Consolidation changes only project membership. Original run IDs, names, frozen
+snapshots, records, documents and judgments remain intact. Historical runs do not
+acquire invented parent relationships. The audit trail records grouping and
+renaming. Stale membership or an intervening version causes a conflict; inspect
+it before retrying. Back up the workspace before consolidating.
 
 ## 3. Bring in records
 
-*Import records* → choose [`examples/records.json`](../examples/records.json) and
+**Library → Add papers → Import file** → choose [`examples/records.json`](../examples/records.json) and
 give the source a name. For a real search, add an OpenAlex strategy to your plan
-and use **Search & results** (see [OpenAlex](openalex.md)). The plan and results
+and use **Library → Add papers** (see [OpenAlex](openalex.md)). The plan and results
 screens link directly to one another: choose a strategy to see its exact terms,
 then explicitly run it. Selecting a strategy never starts a search.
 
@@ -51,13 +73,13 @@ source returned.
 ## 4. Link duplicates
 
 Exact DOI matches are linked automatically as records are imported. In
-*Deduplication* → **Preview matches**, exact title + year matches without
+**Library → Organize → Duplicates** → **Preview matches**, exact title + year matches without
 conflicting DOIs can be linked; similar titles are only listed as
 candidates for you to judge. Linking never deletes anything and can be undone.
 
 ## 5. Narrow with keyword filters (optional)
 
-*Keyword filters* lets you keep only records that mention chosen terms, for
+**Library → Organize → Keyword filters** lets you keep only records that mention chosen terms, for
 example `YouTube*`, `TikTok` and `Instagram*` in the title or abstract. **Preview**
 shows what would be hidden before anything changes. Hidden records stay in the
 run (choose *Hidden by keyword filters* in the queue to see them), records with a
@@ -66,15 +88,14 @@ filter can be switched off at any time.
 
 ## 6. Screen
 
-*Screen & annotate* shows the review queue in a panel on the left and the paper on
-the right, under one toolbar with the review steps, position, *Previous*/*Next* and
-*Focus mode*. The ☰ button in that toolbar collapses the queue (the browser remembers
+**Review** starts with the paper and decision form, under one toolbar with the review steps, position, *Previous*/*Next* and
+*Focus mode*. The ☰ button in that toolbar opens or collapses the queue (the browser remembers
 the choice); on a phone it opens the queue as a drawer. On wide screens the decision
 form stays beside the paper while you read.
 For each record, assess the criteria, choose a decision and write a rationale.
 Exclusions need an exclusion code and a quote from the record. Use `j` and `k`
-to move through the queue. The queue opens on the first record still awaiting a
-decision, and *Save & next* jumps to the next such record (wrapping around),
+to move through the queue. The queue resumes your last paper and filters within the browser tab; a fresh
+queue opens on the first record still awaiting a decision, and *Save & next* jumps to the next such record (wrapping around),
 skipping ones already decided.
 
 Every view has its own address, so you can bookmark or share a paper and use the
@@ -82,15 +103,16 @@ browser's back and forward buttons:
 
 | Path | Opens |
 |---|---|
-| `/runs/RUN/screen` | Screening queue at the first unreviewed record |
+| `/runs/RUN/screen` | Screening queue at the saved position, or first unreviewed record |
 | `/runs/RUN/screen/RECORD` | A specific record (`eligibility` or `coding` instead of `screen` in full-text runs) |
 | `/runs/RUN/protocol`, `/duplicates`, `/filters`, `/import`, `/search` | The other sections of that run |
 
-`/` and `/app` open the newest run. An unknown run or record shows a notice and
+`/`, `/app`, and `/runs/RUN` open Home. Home highlights the next action;
+**Continue reviewing** resumes work in the relevant stage. An unknown run or record shows a notice and
 falls back to the queue.
 
 Saving a new decision never overwrites the old one: the full history is under
-*Decision history*. If someone else (or an agent) decided in the meantime, Crivo
+**History & provenance → Decision history**. If someone else (or an agent) decided in the meantime, Crivo
 refuses the save and asks you to reload, so no judgment is lost silently.
 
 ## 7. Move to full text
@@ -108,7 +130,7 @@ retrieval gap, not an exclusion.
 
 ## 8. Export and back up
 
-**Tools → Export this run** downloads everything: the frozen protocol, raw imports,
+**Findings → Export this project** downloads everything: the frozen protocol, raw imports,
 records, every decision and the audit log. For a restorable copy of the whole
 workspace, run `crivo backup backups/2026-11-08.sqlite` (see
 [Data and backups](data-and-backups.md)).
@@ -120,7 +142,7 @@ importing, flagging) while you keep the judgment. See [Working with agents](agen
 
 ## Focused review
 
-In **Screen & annotate**, choose **Focus mode** to hide the application bar,
+In **Review**, choose **Focus mode** to hide the application bar,
 run summary and record queue. On wide screens, the paper and assessment appear
 side by side. Use **Previous** and **Next** (or `k` and `j` outside form fields)
 to move through the current filtered queue. **Exit focus mode** restores the

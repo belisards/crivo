@@ -7,7 +7,7 @@ import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import __version__
 from .errors import Conflict, NotFound
@@ -104,6 +104,10 @@ def handler(store):
         def suggestion_data(self, data):
             return data
 
+        def search_credentials(self):
+            """Per-request search credentials, e.g. {'openalex': key}. Core stores none; hosting applications override."""
+            return {}
+
         def static(self, filename):
             file = STATIC / filename
             content_type = STATIC_TYPES.get(file.suffix) or mimetypes.guess_type(file.name)[0]
@@ -129,6 +133,29 @@ def handler(store):
                 raise HTTPError(400, 'Body must be an object')
             return data
 
+        def import_data(self, rid, data):
+            linked = ('query_name', 'format', 'content', 'reported_count', 'executed_at', 'interface')
+            if not any(key in data for key in linked):
+                return store.import_records(rid, data['source'], data.get('query', ''), data['records'])
+            content = data.get('content')
+            if content is not None and not isinstance(content, str):
+                raise HTTPError(400, 'content must be the text of the export file')
+            if content is None and 'records' not in data:
+                raise HTTPError(400, 'Missing field: content or records')
+            return store.import_export(
+                rid,
+                content=None if content is None else content.encode('utf-8'),
+                records=data.get('records') if content is None else None,
+                filename=data.get('filename'),
+                fmt=data.get('format', 'auto'),
+                query_name=data.get('query_name'),
+                source=data.get('source'),
+                query=data.get('query'),
+                reported_count=data.get('reported_count'),
+                executed_at=data.get('executed_at'),
+                interface=data.get('interface'),
+            )
+
         def handle_get(self, path, parts):
             if self.get_extra(path):
                 return
@@ -142,6 +169,10 @@ def handler(store):
                 return self.reply(200, list(store.registry.methods.values()))
             if path == '/api/providers':
                 return self.reply(200, sorted(store.registry.search))
+            if path == '/api/projects':
+                return self.reply(200, store.projects())
+            if len(parts) == 3 and parts[:2] == ['api', 'projects']:
+                return self.reply(200, store.project(parts[2]))
             if path == '/api/runs':
                 return self.reply(200, store.runs())
             if len(parts) == 6 and parts[:2] == ['api', 'runs'] and parts[3] == 'documents' and parts[5] == 'text':
@@ -156,7 +187,13 @@ def handler(store):
                 return self.reply(200, content, kind, {'Content-Disposition': disposition})
             if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                 rid, operation = parts[2:]
+                if operation == 'compare':
+                    other = parse_qs(urlparse(self.path).query).get('other', [''])[0]
+                    if not other:
+                        raise HTTPError(400, 'Missing query parameter: other')
+                    return self.reply(200, store.compare_runs(rid, other))
                 routes = {
+                    'search-report': store.search_report,
                     'records': store.records,
                     'imports': store.collection_imports,
                     'export': store.export,
@@ -172,8 +209,21 @@ def handler(store):
             data = self.read_json()
             if self.post_extra(path, data):
                 return
+            if len(parts) == 4 and parts[:2] == ['api', 'projects'] and parts[3] == 'rename':
+                return self.reply(200, store.rename_project(parts[2], data['name'], data['expected_previous']))
+            if len(parts) == 4 and parts[:2] == ['api', 'projects'] and parts[3] == 'consolidate':
+                return self.reply(200, store.consolidate_projects(parts[2], data['expected_previous']))
             if path == '/api/runs':
-                return self.reply(201, store.create_run(data['name'], data['config']))
+                return self.reply(
+                    201,
+                    store.create_run(
+                        data['name'],
+                        data['config'],
+                        project_id=data.get('project_id'),
+                        parent_run_id=data.get('parent_run_id'),
+                        expected_previous=data.get('expected_previous'),
+                    ),
+                )
             if len(parts) == 5 and parts[:2] == ['api', 'runs'] and parts[3] == 'filters':
                 rid, action = parts[2], parts[4]
                 if action == 'preview':
@@ -187,7 +237,20 @@ def handler(store):
                 if operation == 'related-records':
                     return self.reply(200, store.related_records(rid, data['record_id'], data['other_run_id']))
                 if operation == 'import':
-                    return self.reply(201, store.import_records(rid, data['source'], data.get('query', ''), data['records']))
+                    return self.reply(201, self.import_data(rid, data))
+                if operation == 'search-log':
+                    return self.reply(
+                        201,
+                        store.search_log(
+                            rid,
+                            data['query_name'],
+                            data['status'],
+                            reported_count=data.get('count'),
+                            executed_at=data.get('executed_at'),
+                            interface=data.get('interface'),
+                            reason=data.get('reason'),
+                        ),
+                    )
                 if operation == 'dedupe':
                     return self.reply(200, store.deduplicate(rid, True))
                 if operation == 'restore':
@@ -208,7 +271,14 @@ def handler(store):
                     annotation = self.annotation_data(data['annotation'])
                     return self.reply(201, store.annotate(rid, data['record_id'], annotation))
                 if operation == 'search':
-                    return self.reply(201, store.search(rid, data['provider'], data['query_name']))
+                    if data.get('count_only', False) not in (True, False):
+                        raise HTTPError(400, 'count_only must be true or false')
+                    credentials = self.search_credentials() or None
+                    if data.get('count_only'):
+                        return self.reply(
+                            200, store.search(rid, data['provider'], data['query_name'], count_only=True, credentials=credentials)
+                        )
+                    return self.reply(201, store.search(rid, data['provider'], data['query_name'], credentials=credentials))
             raise HTTPError(404, 'Not found')
 
         def dispatch(self):

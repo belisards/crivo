@@ -40,7 +40,7 @@ class Workflow(unittest.TestCase):
             self.store.create_run('pilot', self.config)
         self.assertNotEqual(self.store.create_run('revised', self.config)['hash'], frozen['hash'])
 
-    def test_published_method_is_structured_and_legacy_methods_cannot_start_new_runs(self):
+    def test_published_method_is_structured_and_explicit_legacy_methods_are_preserved(self):
         snapshot = self.store.run(self.run)['snapshot']
         self.assertEqual(snapshot['method'], 'jbi_scoping')
         framework = snapshot['method_snapshot']['framework']
@@ -48,8 +48,8 @@ class Workflow(unittest.TestCase):
         self.assertEqual({x['name'] for x in framework['reporting_guidelines']}, {'PRISMA-ScR', 'PRISMA-S'})
         self.assertIn('selection', {x['id'] for x in framework['components']})
         for legacy in ('scoping', 'scoping_video', 'scoping_ugc'):
-            with self.assertRaisesRegex(ValueError, 'supported published'):
-                self.store.create_run('legacy-' + legacy, {**self.config, 'method': legacy})
+            run = self.store.create_run('legacy-' + legacy, {**self.config, 'method': legacy})
+            self.assertEqual(run['snapshot']['method'], legacy)
 
     def test_ai_assistance_defaults_to_copilot_and_peer_review_is_unavailable(self):
         self.assertEqual(self.store.run(self.run)['snapshot']['ai_assistance'], 'copilot')
@@ -149,16 +149,14 @@ class Workflow(unittest.TestCase):
         custom.update(id='custom', name='Custom method', decisions=['keep', 'defer'])
         self.store.registry.methods['custom'] = custom
         self.config['method'] = 'custom'
-        with self.assertRaisesRegex(ValueError, 'supported published'):
-            self.store.create_run('custom', self.config)
-        r = self.store.run(self.run)
+        r = self.store.create_run('custom', self.config)
         self.store.registry.search['fixture'] = lambda query, config: self.sample
         self.store.search(r['id'], 'fixture', 'illustrative-en')
         record = self.store.records(r['id'])[0]
         self.store.annotate(
             r['id'],
             record['id'],
-            {'decision': 'incerto', 'stage': 'title_abstract', 'reviewer': 'agent', 'actor_type': 'agent', 'rationale': 'Example'},
+            {'decision': 'keep', 'stage': 'title_abstract', 'reviewer': 'agent/test', 'actor_type': 'agent', 'rationale': 'Example'},
         )
         custom['decisions'].append('mutated')
         self.assertNotIn('mutated', self.store.run(r['id'])['snapshot']['method_snapshot']['decisions'])

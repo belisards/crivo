@@ -26,7 +26,7 @@ window.PROTOCOL_PT = {
   'Edit strategy': 'Editar estratégia', 'Add a search strategy': 'Adicionar estratégia de busca'
 };
 window.ProtocolUI = (() => {
-  let draft = {}, mounted = false, baseline = '', lastJSON = '';
+  let draft = {}, mounted = false, baseline = '', lastJSON = '', setupStep = 0;
   const $p = selector => document.querySelector(selector);
   const clone = value => structuredClone(value);
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -82,17 +82,14 @@ window.ProtocolUI = (() => {
     const stages = typeof methods === 'undefined' ? [] : (methods.find(m => m.id === $p('#methodSelect').value)?.stages || []);
     const stageOptions = [...new Set([...stages, ...(draft.active_stage ? [draft.active_stage] : [])])];
     const pcc = object(draft.pcc) ? draft.pcc : {};
-    $p('#protocolEditorFields').innerHTML = `<div class="protocol-editor-intro"><span class="eyebrow">Protocol</span><h3>Shape your review</h3><p>Describe the question and scope, then refine your criteria and searches.</p></div><nav class="protocol-editor-nav" aria-label="Protocol sections"><button type="button" data-section="overview">Overview</button><button type="button" data-section="scope">Scope</button><button type="button" data-section="criteria">Criteria</button><button type="button" data-section="strategies">Strategies</button></nav><section class="protocol-editor-section" data-editor-section="overview"><div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}
+    $p('#protocolEditorFields').innerHTML = `<section data-setup-step="0"><details><summary>Review settings</summary><div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}
       <label><span>Review stage</span><select data-field="active_stage"><option value="">Method default</option>${stageOptions.map(s => `<option value="${esc(s)}" ${s === draft.active_stage ? 'selected' : ''}>${esc(({title_abstract: 'Title and abstract', full_text: 'Full text'})[s] || s)}</option>`).join('')}</select></label></div>
       <label><span>AI assistance</span><select data-field="ai_assistance"><option value="copilot">Copilot</option><option value="peer_review" disabled>Peer review (coming later)</option></select></label>
       <p class="muted">Humans and AI work on the same annotation history; each contribution keeps its author.</p>
-      ${field('Research question', draft.question, 'question', true)}</section>
-      <section class="protocol-editor-section" data-editor-section="scope"><h3>Scope (PCC)</h3><div class="protocol-form-grid">${['population', 'concept', 'context'].map(key => field(key[0].toUpperCase() + key.slice(1), pretty(pcc[key]) ?? '', `pcc.${key}`, true)).join('')}</div></section>
-      <section class="protocol-editor-section" data-editor-section="criteria"><h3>Eligibility criteria</h3><p class="muted">Nested values use JSON to preserve their structure.</p><div id="protocolCriteria"></div><button type="button" id="addCriterion" class="outline">Add criterion</button></section>
-      <section class="protocol-editor-section" data-editor-section="strategies"><h3>Search strategies</h3><p class="muted">Search terms are kept exactly as entered. Check the syntax required by your source.</p><div id="protocolQueries"></div><button type="button" id="addStrategy" class="outline">Add strategy</button></section>`;
-    $p('#protocolEditorFields').querySelectorAll('[data-section]').forEach(button => button.addEventListener('click', () => {
-      $p(`[data-editor-section="${button.dataset.section}"]`).scrollIntoView({behavior: 'smooth', block: 'start'});
-    }));
+      </details>${field('Research question', draft.question, 'question', true)}
+      <section><h3>Scope (PCC)</h3><div class="protocol-form-grid">${['population', 'concept', 'context'].map(key => field(key[0].toUpperCase() + key.slice(1), pretty(pcc[key]) ?? '', `pcc.${key}`, true)).join('')}</div></section>
+      </section><section data-setup-step="1"><h3>Eligibility criteria</h3><p class="muted">Nested values use JSON to preserve their structure.</p><div id="protocolCriteria"></div><button type="button" id="addCriterion" class="outline">Add criterion</button></section>
+      <section data-setup-step="2"><h3>Search strategies</h3><p class="muted">Search terms are kept exactly as entered. Check the syntax required by your source.</p><div id="protocolQueries"></div><button type="button" id="addStrategy" class="outline">Add strategy</button></section>`;
     $p('#protocolEditorFields').querySelectorAll('[data-field]').forEach(input => input.addEventListener('input', () => {
       const key = input.dataset.field;
       if (key.startsWith('pcc.')) {
@@ -102,7 +99,7 @@ window.ProtocolUI = (() => {
       else draft[key] = input.value;
       publish();
     }));
-    renderCriteria(); renderQueries();
+    renderCriteria(); renderQueries(); showSetupStep(setupStep);
     $p('#addCriterion').onclick = () => {
       if (!validFields()) return;
       if (!object(draft.criteria)) draft.criteria = {};
@@ -196,7 +193,47 @@ window.ProtocolUI = (() => {
     $p('#config').addEventListener('input', () => { if (parseAdvanced()) { if (draft.method) $p('#methodSelect').value = draft.method; edit(); } });
     $p('#methodSelect').addEventListener('change', () => { if (!validFields()) { $p('#methodSelect').value = draft.method || 'scoping'; return; } if (parseAdvanced()) { draft.method = $p('#methodSelect').value; publish(); edit(); } });
   }
-  function open(config) { mount(); draft = clone(config); publish(); edit(); baseline = fingerprint(); }
+  function open(config) { mount(); setupStep = 0; draft = clone(config); publish(); edit(); baseline = fingerprint(); }
+  function summaryValue(value) {
+    if (Array.isArray(value)) return value.map(summaryValue).join('; ');
+    if (object(value)) return Object.entries(value).map(([key, item]) => `${key}: ${summaryValue(item)}`).join('\n');
+    return String(value ?? '');
+  }
+  function showSetupStep(step) {
+    setupStep = step;
+    document.querySelectorAll('[data-setup-step]').forEach(el => { el.hidden = Number(el.dataset.setupStep) !== step; });
+    document.querySelectorAll('#setupProgress li').forEach((el, index) => {
+      if (index === step) el.setAttribute('aria-current', 'step'); else el.removeAttribute('aria-current');
+    });
+    $p('#setupBack').hidden = step === 0;
+    $p('#setupNext').classList.toggle('hidden', step === 3);
+    $p('#createRunButton').classList.toggle('hidden', step !== 3);
+    $p('#setupConfirmation').classList.toggle('hidden', step !== 3);
+    $p('#advancedConfig').hidden = step !== 3;
+    if (step === 3) {
+      $p('#setupConfirmation').innerHTML = `<h3>${tr('Confirm your research plan')}</h3><p>${tr('Creating this project freezes its criteria and search strategies. Later changes create a new project and preserve earlier decisions.')}</p><dl><dt>${tr('Project name')}</dt><dd data-no-translate>${esc($p('#runForm [name=name]').value)}</dd><dt>${tr('Protocol version')}</dt><dd data-no-translate>${esc(draft.version)}</dd><dt>${tr('Review stage')}</dt><dd>${esc(tr(draft.active_stage === 'full_text' ? 'Full text' : draft.active_stage === 'title_abstract' ? 'Title and abstract' : 'Method default'))}</dd><dt>${tr('Research question')}</dt><dd data-no-translate>${esc(draft.question)}</dd><dt>${tr('Eligibility criteria')}</dt><dd data-no-translate>${esc(summaryValue(draft.criteria))}</dd><dt>${tr('Search strategies')}</dt><dd data-no-translate>${esc((draft.queries || []).map(q => q.name + ': ' + q.query).join('\n'))}</dd></dl>`;
+    }
+  }
+  function validateSetup(all = false) {
+    const inputs = [...$p('#runForm').querySelectorAll('input,textarea,select')];
+    const invalid = inputs.find(input => (all || !input.closest('[data-setup-step]')?.hidden) && !input.checkValidity());
+    if (!invalid) return true;
+    const panel = invalid.closest('[data-setup-step]');
+    showSetupStep(panel ? Number(panel.dataset.setupStep) : 3);
+    for (let el = invalid.parentElement; el; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true;
+    invalid.reportValidity();
+    return false;
+  }
+  function advanceSetup() {
+    if (!validateSetup()) return;
+    if (setupStep < 3) { showSetupStep(setupStep + 1); $p('#runDialog').scrollTop = 0; }
+  }
+  $p('#setupNext').onclick = advanceSetup;
+  $p('#setupBack').onclick = () => showSetupStep(Math.max(0, setupStep - 1));
+  function confirmed() {
+    if (setupStep !== 3) { advanceSetup(); return false; }
+    return validateSetup(true);
+  }
   function read() {
     if ($p('#config').value !== lastJSON && parseAdvanced()) edit();
     if (!validFields() || !$p('#runForm').checkValidity()) throw Error(tr($p('#config').validationMessage || 'Enter valid JSON.'));
@@ -217,5 +254,5 @@ window.ProtocolUI = (() => {
     root.insertAdjacentHTML('afterbegin', '<p><strong>AI assistance:</strong> Copilot</p>');
     root.querySelectorAll('[data-open-strategy]').forEach(button => button.onclick = () => window.openSearchStrategy?.(config.queries[Number(button.dataset.openStrategy)].name));
   }
-  return {mount, open, read, render, isDirty: () => mounted && fingerprint() !== baseline, mayClose: () => !mounted || fingerprint() === baseline || confirm(tr('Discard this protocol draft?'))};
+  return {mount, open, read, render, confirmed, isDirty: () => mounted && fingerprint() !== baseline, mayClose: () => !mounted || fingerprint() === baseline || confirm(tr('Discard this protocol draft?'))};
 })();

@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import open_review
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -35,6 +36,7 @@ with sync_playwright() as p:
     pg = br.new_page()
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.goto(f'http://127.0.0.1:{srv.server_port}/')
+    open_review(pg)
     pg.wait_for_selector('.record')
     pg.locator('#codingStep').click()
     stats = pg.locator('#stats').text_content()
@@ -47,12 +49,12 @@ with sync_playwright() as p:
     pg.locator('.document-links > summary').click()
     paper = pg.locator('#paper').inner_text()
     assert 'A.pdf' in paper and 'Earlier stages: T/A → avancar' in paper, paper
-    assert pg.locator('select[name=stage]').input_value() == 'full_text'
+    assert pg.locator('[name=stage]').input_value() == 'full_text'
     assert pg.locator('textarea[name=rationale]').input_value() == ''
     href = pg.locator('.documents a').get_attribute('href')
     r = pg.request.get(f'http://127.0.0.1:{srv.server_port}' + href)
     assert r.body() == b'%PDF-1.4 x'
-    pg.locator('h1').click()
+    pg.locator('#paper h2').click()
     pg.keyboard.press('j')
     assert pg.locator('.record.selected').get_attribute('data-record') != a
     pg.keyboard.press('k')

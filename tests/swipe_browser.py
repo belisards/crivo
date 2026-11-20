@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import navigate
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -50,7 +51,7 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(f'{base}/runs/{run}/overview')
     waiting(page, 4)
-    page.locator('#appMenu button[data-view=suggestions]').click()
+    navigate(page, 'suggestions')
     page.wait_for_url(f'**/runs/{run}/suggestions')
     card = page.locator('#swipeCard')
     assert 'contexto' in card.text_content() and '1 of 4 waiting' in page.locator('#suggestionPosition').inner_text()

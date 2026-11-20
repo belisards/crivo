@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import open_review
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -32,6 +33,7 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={'width': 1440, 'height': 1000}, locale='en-US')
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.goto(f'http://127.0.0.1:{srv.server_port}')
+    open_review(page)
     page.wait_for_selector('.record')
     assert page.locator('[data-eligibility]').count() == 3
     assert page.locator('[name=stage]').count() == 0
@@ -99,7 +101,7 @@ with sync_playwright() as p:
     assert not page.locator('#statusFilter').is_visible()
     page.locator('#menuToggle').click()
     page.locator('[data-language]').click()
-    assert not page.locator('nav').is_visible()
+    assert not page.locator('#appMenu').is_visible()
     assert page.locator('[data-eligibility=retain]').inner_text() == 'R Reter para codificação'
     assert len(store.records(run)) == 3
     assert not errors, errors

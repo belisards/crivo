@@ -9,6 +9,8 @@ or application-specific imports. The only built-in provider is OpenAlex.
 - `plugins.py`: methods and search registry, with explicit installed extensions.
 - `search.py`: provider-neutral SearchResult carrying records and retrieval evidence.
 - `openalex.py`: bounded Works queries, normalization and cursor pagination.
+- `reproduction.py`: known source ids, export-file metadata, source overlap and cross-run matching (pure functions).
+- `formats/`: offline parsers for database export files (no network).
 - `server.py`, `cli.py`: local browser/API and JSON command adapters.
 - `static/`: bilingual local review interface, without accounts or landing pages.
 
@@ -29,6 +31,16 @@ are computed on read (`filters.py`), never stored, so they cannot drift from the
 `search_details` adds request parameters, raw response pages and completeness to
 search imports. This additive table opens existing schema-1 review databases
 without rewriting records, criteria or decisions. Old imports remain readable.
+
+Search reproduction adds no tables. A file import linked to a frozen query is a
+normal import with a `search_details` row: `provenance` holds `provider: file`,
+the query name, format, file base name, SHA-256, size, reported and retrieved
+counts, execution date and interface; `raw_pages` holds the raw file text (or
+base64). A search log is an import with zero records and `provider: log`. The
+search report and run comparison are computed on read from imports, provenance,
+`search_details` and duplicate links, so they never drift from the data and never
+write. Comparison uses `dedupe.classify`: exact DOI or title and year are matches,
+similar titles are only listed as possible matches, and no judgment is copied.
 
 No account tables are created by the core. Existing unrelated tables in a reused
 database are neither used nor dropped. Prefer distinct database files per product.
@@ -51,9 +63,10 @@ The core never downloads or installs code based on a review config.
 
 New runs accept the built-in JBI scoping methodology. Its versioned manifest
 describes the authority, source, reporting guidelines and workflow components;
-it does not certify compliance. Other method identifiers, including custom
-extension methods, are rejected for new runs. Previously frozen method
-manifests remain readable and continue to govern their existing runs. Manifests
+it does not certify compliance. Explicit legacy and installed extension methods remain available. Revisions
+using the same method retain their parent’s frozen manifest, even if the installed
+definition changes or the plugin is removed. A different method must be selected
+explicitly. Previously frozen manifests continue to govern their existing runs. Manifests
 specify stages, decisions, exclusion codes and criterion fields. `excluir`
 requires an active code and quote. Assessments use meets/fails/uncertain.
 
@@ -68,7 +81,11 @@ No second connector ships.
 `handler(store)` returns a request-handler class. A downstream application may
 subclass it to override `before_request(path)`, `get_extra(path)`,
 `post_extra(path, data)`, `allowed_hosts()`, `allowed_origins()`,
-`annotation_data(data)` and `static(filename)`. Extra handlers return True when
+`annotation_data(data)`, `search_credentials()` and `static(filename)`.
+`search_credentials()` returns per-request search credentials such as
+`{'openalex': key}` (default: none); the search route passes them to
+`Store.search(..., credentials=...)`, which hands them only to connectors that
+declare `accepts_credentials = True`. Core never stores them. Extra handlers return True when
 they have sent a response. `before_request` returns False when access is denied.
 Origin/JSON checks happen before POST extension routes are called.
 

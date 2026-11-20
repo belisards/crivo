@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import confirm_setup, navigate
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -30,10 +31,10 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#workspaceTools summary').click()
             page.locator('#newRun').click()
             page.locator('#runForm [name=name]').fill('Import fixture')
+            confirm_setup(page)
             page.get_by_role('button', name='Create project', exact=True).click()
             page.get_by_role('heading', name='Import fixture').wait_for()
-            page.locator('#workspaceTools summary').click()
-            page.locator('nav [data-view=import]').click()
+            navigate(page, 'import')
             upload = page.locator('#importForm [name=file]')
             upload.set_input_files({'name': 'invalid.json', 'mimeType': 'application/json', 'buffer': b'{oops'})
             page.locator('#importPreview').get_by_text('Could not read this file. Choose a valid JSON file.').wait_for()

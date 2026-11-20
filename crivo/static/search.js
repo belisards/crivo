@@ -24,6 +24,7 @@ window.SEARCH_PT = {
   'Manual import': 'Importação manual', 'Complete search': 'Busca completa',
   'Imported record': 'Registro importado', 'Linked duplicate': 'Duplicata vinculada',
   'Hidden by filter': 'Oculto por filtro', 'Review paper': 'Revisar artigo',
+  'A connector runs this strategy through the database API. Crivo checks the result count first and asks before importing.': 'Um conector executa esta estratégia pela API da base. O Crivo confere primeiro o total de resultados e pede confirmação antes de importar.',
   'Untitled record': 'Registro sem título', 'Recorded query': 'Consulta registrada', 'No query recorded.': 'Nenhuma consulta registrada.',
   'Previous page': 'Página anterior', 'Next page': 'Próxima página', 'Showing': 'Exibindo', 'of': 'de',
   'No search strategies have been saved.': 'Nenhuma estratégia de busca foi salva.', 'Edit research plan': 'Editar plano de pesquisa',
@@ -36,6 +37,8 @@ window.SearchUI = (() => {
   let knownImports = new Set();
   let resultsPage = 0;
   const pageSize = 25;
+  let providers = ['openalex'];
+  let providersLoaded = false;
   const el = id => document.getElementById(id);
   const protectedText = value => `<span data-no-translate>${esc(String(value ?? ''))}</span>`;
   const queries = () => current?.snapshot.queries || [];
@@ -45,6 +48,8 @@ window.SearchUI = (() => {
     return Number.isNaN(date.getTime()) ? value : date.toLocaleString(language === 'pt' ? 'pt-BR' : 'en-US', {dateStyle: 'medium', timeStyle: 'short'});
   };
   const selected = () => queries().find(q => q.name === el('searchQuery').value);
+  // A strategy runs here when a connector with the same id as its source is installed; others use file import.
+  const runnable = query => Boolean(query) && providers.includes(query.source);
   const matches = (item, query) => query && item.search?.query_name === query.name && item.search?.provider === query.source;
   function reset() { runId = null; selectedQuery = ''; selectedImport = null; knownImports = new Set(); resultsPage = 0; }
   function context() {
@@ -59,16 +64,16 @@ window.SearchUI = (() => {
     if (selectedQuery !== (query?.name || '')) { selectedImport = null; resultsPage = 0; el('searchStatus').textContent = ''; }
     selectedQuery = query?.name || '';
     const button = el('executeSearch');
-    button.hidden = !query || query.source !== 'openalex';
-    button.disabled = searchBusy || !query || query.source !== 'openalex';
+    button.hidden = !runnable(query);
+    button.disabled = searchBusy || !runnable(query);
     if (!query) {
       el('searchParameters').innerHTML = '<p class="muted">No search strategies have been saved.</p><button type="button" class="outline" data-search-protocol>Edit research plan</button>';
       el('searchParameters').querySelector('[data-search-protocol]').onclick = () => view('protocol');
     } else {
       const options = query.parameters || {};
       el('searchParameters').innerHTML = `<div class="collection-strategy-meta"><span><b>Source</b> ${protectedText(query.source)}</span><span><b>Language</b> ${query.language ? protectedText(query.language) : '<span>Not specified</span>'}</span></div>
-        <p class="muted collection-search-hint">Review the saved terms and limits before running this search.</p><h3>Search terms</h3><p class="collection-terms" data-no-translate>${esc(query.query)}</p>
-        ${query.source === 'openalex' ? `<details><summary>Search limits</summary><dl class="collection-limits"><dt>Maximum records</dt><dd>${esc(options.max_results ?? 1000)}</dd><dt>Maximum pages</dt><dd>${esc(options.max_pages ?? 10)}</dd><dt>Records per page</dt><dd>${esc(options.per_page ?? 100)}</dd>${options.filter ? `<dt>Source filters</dt><dd data-no-translate>${esc(options.filter)}</dd>` : ''}${options.sort ? `<dt>Sort order</dt><dd data-no-translate>${esc(options.sort)}</dd>` : ''}</dl></details>` : '<p>This source uses file import. Run the strategy at the source, then import its results.</p><button type="button" class="outline" data-search-import>Import results</button>'}
+        <h3>Search terms</h3><p class="collection-terms" data-no-translate>${esc(query.query)}</p>
+        ${runnable(query) && query.source !== 'openalex' ? `<p>A connector runs this strategy through the database API. Crivo checks the result count first and asks before importing.</p>${options.max_results ? `<dl class="collection-limits"><dt>Maximum records</dt><dd>${esc(options.max_results)}</dd></dl>` : ''}` : query.source === 'openalex' ? `<details><summary>Search limits</summary><dl class="collection-limits"><dt>Maximum records</dt><dd>${esc(options.max_results ?? 1000)}</dd><dt>Maximum pages</dt><dd>${esc(options.max_pages ?? 10)}</dd><dt>Records per page</dt><dd>${esc(options.per_page ?? 100)}</dd>${options.filter ? `<dt>Source filters</dt><dd data-no-translate>${esc(options.filter)}</dd>` : ''}${options.sort ? `<dt>Sort order</dt><dd data-no-translate>${esc(options.sort)}</dd>` : ''}</dl></details>` : '<p>This source uses file import. Run the strategy at the source, then import its results.</p><button type="button" class="outline" data-search-import>Import results</button>'}
         <details><summary>Exact strategy configuration</summary><pre>${esc(JSON.stringify(query, null, 2))}</pre></details>`;
       el('searchParameters').querySelector('[data-search-import]')?.addEventListener('click', () => view('import'));
     }
@@ -107,6 +112,10 @@ window.SearchUI = (() => {
     el('searchQuery').value = selectedQuery;
     context();
     selection();
+    if (!providersLoaded) {
+      providersLoaded = true;
+      api('providers').then(list => { providers = list; selection(); }).catch(() => { providersLoaded = false; });
+    }
   }
-  return {render, selection, reset};
+  return {render, selection, reset, runnable};
 })();

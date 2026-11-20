@@ -95,7 +95,7 @@ window.ExplorerUI = (() => {
     el('explorerControls').innerHTML = `
       ${resultsSelection ? `<div class="explore-selection"><strong>${esc(translateText('Results selection'))}:</strong> <span data-no-translate>${esc(resultsSelection.label)}</span> <button type="button" id="clearResultsSelection" class="outline">${esc(translateText('Clear selection'))}</button></div>` : ''}
       <label class="explore-search">Search records<input type="search" data-explore="q" value="${esc(state.q)}" placeholder="Search titles, abstracts, authors, DOIs and notes…"></label>
-      ${select('queue', 'Queue', [['queue', 'In the review queue'], ['hidden', 'Hidden by keyword filters'], ['unverifiable', 'Unverifiable by filters'], ['duplicate', 'Linked duplicates']])}
+      <details class="library-filters"><summary>Filter papers</summary><div class="filter-grid">${select('queue', 'Queue', [['queue', 'In the review queue'], ['hidden', 'Hidden by keyword filters'], ['unverifiable', 'Unverifiable by filters'], ['duplicate', 'Linked duplicates']])}
       ${has('ta') ? select('ta', 'Title/abstract', [...distinct(rows, 'ta').map(d => [d, d]), ['-', 'Not decided']]) : ''}
       ${full ? select('elig', 'Eligibility', [...Object.entries(ELIG), ['-', 'Not decided']]) : ''}
       ${has('code') ? select('code', 'Exclusion reason', distinct(rows, 'code').map(c => [c, `${c} · ${codes[c] || ''}`])) : ''}
@@ -104,7 +104,7 @@ window.ExplorerUI = (() => {
       ${rows.some(x => x.ai !== 'none') ? select('ai', 'AI note', [['disagrees', 'Disagrees with decision'], ['agrees', 'Agrees with decision'], ['any', 'Has a note']]) : ''}
       ${distinct(rows, 'origin').length > 1 ? select('origin', 'Origin', distinct(rows, 'origin').map(o => [o, o])) : ''}
       <label class="explore-year">Year from<input type="number" inputmode="numeric" data-explore="from" value="${esc(state.from)}"></label>
-      <label class="explore-year">Year to<input type="number" inputmode="numeric" data-explore="to" value="${esc(state.to)}"></label>`;
+      <label class="explore-year">Year to<input type="number" inputmode="numeric" data-explore="to" value="${esc(state.to)}"></label></div></details>`;
     const clearSelection = el('clearResultsSelection');
     if (clearSelection) clearSelection.onclick = () => { resultsSelection = null; render(); };
     el('explorerControls').querySelectorAll('[data-explore]').forEach(input => {

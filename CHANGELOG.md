@@ -20,6 +20,28 @@ the JSON API; stored review data is always migrated forward, never rewritten.
   automated release publishing; keep monthly Dependabot updates for GitHub Actions.
 
 ### Added
+- Per-request search credentials. `Store.search(..., credentials={'openalex': key})` passes a key to
+  connectors that declare `accepts_credentials = True`; the core handler gains a `search_credentials()`
+  hook (default empty) that hosting applications override to supply each user's OpenAlex API key. A
+  request key takes precedence over `OPENALEX_API_KEY`. Keys are never stored, logged or exported;
+  OpenAlex provenance records only `credential_source` (`request`, `environment` or `none`). Keys with
+  control characters are rejected. The CLI still reads the environment only.
+  The pagination and authentication errors now point to the account settings or `OPENALEX_API_KEY`.
+- Search reproduction for multi-database, multi-language strategies. Queries accept optional `language`,
+  `interface` and `parameters` fields; `KNOWN_SOURCES` lists the structured source ids (openalex, scopus,
+  wos, scielo_ci, manual). Old runs with free-text sources still load unchanged.
+- OpenAlex `search_field` parameter (`search`, `title_and_abstract`, `title`, `abstract`); the filter modes send
+  `<field>.search:` merged into `filter` and reject queries with commas. Count-only previews
+  (`crivo search --count-only`, `count_only: true`) report the count without creating an import or event.
+- Export files linked to a frozen query: `crivo import RUN FILE --query NAME [--format] [--reported-count]
+  [--executed-at] [--interface]` and the matching `POST /api/runs/RUN/import` fields. The import stores the file
+  hash, size, base name, format, counts and raw text, and warns when the database count differs from the file.
+- `crivo search-log` / `POST /api/runs/RUN/search-log` record executed (with count) or not executed (with reason)
+  queries as zero-record imports.
+- `crivo search-report` / `GET /api/runs/RUN/search-report`: per-query status and executions, per-source counts and
+  source overlap after deduplication. The export includes it as `search_report` (no schema change).
+- `crivo compare` / `GET /api/runs/RUN/compare?other=RUN2`: read-only comparison of two runs (found again, new,
+  missing, possible matches) that never copies judgments.
 - Review method `scoping_ugc` 0.17.0: like `scoping_video`, but any user-generated content (videos, channels/accounts,
   comments, posts) is in scope; E03 now means an object outside UGC. Frozen `scoping_video` runs keep their meaning.
 - Article taxonomy (schema migration 7): versioned, append-only taxonomies per run with single-choice,

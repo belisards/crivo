@@ -59,7 +59,7 @@ with sync_playwright() as p:
     assert page.locator('#explorerCount').inner_text() == 'Showing 2 of 2 records'
     assert 'Country / market: Brazil' in page.locator('.explore-selection').inner_text()
     page.locator('#clearResultsSelection').click()
-    page.get_by_role('button', name='Results', exact=True).click()
+    page.get_by_role('button', name='Findings', exact=True).click()
     card = page.locator('.results-card', has_text='Platforms studied')
     finding = page.locator('.results-card', has_text='Main finding')
     assert finding.locator('progress').count() == 0 and finding.locator('li').count() == 2
@@ -71,9 +71,9 @@ with sync_playwright() as p:
     assert 'Second paper' in finding.inner_text()
     page.locator('.map-links path').first.dispatch_event('click')
     assert 'Showing 1 of 2 records' in page.locator('#explorerCount').inner_text()
-    page.get_by_role('button', name='Results', exact=True).click()
+    page.get_by_role('button', name='Findings', exact=True).click()
     page.get_by_role('button', name='Português', exact=True).click()
-    page.get_by_text('Resultados', exact=True).first.wait_for()
+    page.get_by_text('Síntese', exact=True).first.wait_for()
     for width in [1440, 768, 390]:
         page.set_viewport_size({'width': width, 'height': 900})
         page.screenshot(path=f'/tmp/crivo-results-{width}.png', full_page=True)

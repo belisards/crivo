@@ -2,6 +2,8 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  'This connector cannot preview the result count. Run the saved strategy and import its results?': 'Este conector não informa o total antecipadamente. Executar a estratégia salva e importar os resultados?',
+  'Nothing was imported.': 'Nada foi importado.',
   'Edit parameters': 'Editar parâmetros',
   'Results': 'Resultados',
   'Results selection': 'Seleção dos resultados', 'Clear selection': 'Limpar seleção',
@@ -19,6 +21,32 @@ const PT = {
   'Co-occurrences between platform, political outcome and partisan direction': 'Coocorrências entre plataforma, resultado político e direção partidária',
   'Answers are grouped as entered, ignoring letter case.': 'As respostas são agrupadas como foram informadas, sem distinguir maiúsculas de minúsculas.',
   'Countries are separated at commas; names are shown as entered.': 'Os países são separados por vírgulas; os nomes aparecem como foram informados.',
+  'Project version': 'Versão do projeto', 'Create a new version': 'Criar uma nova versão',
+  'Frozen version': 'Versão congelada', 'Original run name': 'Nome original da execução',
+  'New version of': 'Nova versão de', 'Version label': 'Nome da versão',
+  'Earlier versions and decisions remain unchanged. New versions start with an empty review queue.': 'As versões e decisões anteriores permanecem intactas. Novas versões começam com uma fila de revisão vazia.',
+
+  'Home': 'Início', 'Library': 'Biblioteca', 'Findings': 'Síntese', 'Project': 'Projeto',
+  'All papers': 'Todos os artigos', 'Add papers': 'Adicionar artigos', 'Organize': 'Organizar',
+  'Duplicates': 'Duplicatas', 'Review papers': 'Revisar artigos', 'AI suggestions': 'Sugestões de IA',
+  'Review findings': 'Síntese da revisão', 'Section navigation': 'Navegação da seção',
+  'All workflow steps': 'Todas as etapas', 'Search OpenAlex': 'Buscar no OpenAlex',
+  'Import file': 'Importar arquivo', '← Add papers': '← Adicionar artigos',
+  'Question': 'Pergunta', 'Criteria': 'Critérios', 'Confirm': 'Confirmar', 'Back': 'Voltar',
+  'Project setup': 'Configuração do projeto', 'Review settings': 'Configurações da revisão',
+  'Confirm your research plan': 'Confirme seu plano de pesquisa',
+  'Creating this project freezes its criteria and search strategies. Later changes create a new project and preserve earlier decisions.': 'Criar este projeto congela seus critérios e estratégias de busca. Alterações posteriores criam um novo projeto e preservam as decisões anteriores.',
+  'Continue your review': 'Continue sua revisão', 'Add your first papers': 'Adicione seus primeiros artigos',
+  'Filter papers': 'Filtrar artigos', 'Reviewer & notes': 'Revisor e notas',
+  'History & provenance': 'Histórico e proveniência',
+
+  'Results': 'Resultados',
+  'Co-occurrence map': 'Mapa de coocorrências', 'papers': 'artigos',
+  'Not enough coded dimensions to draw the map.': 'Não há dimensões codificadas suficientes para desenhar o mapa.',
+  'Links show papers sharing two categories. Papers can appear in multiple links; widths are not additive or causal. Hover for counts.': 'As conexões mostram artigos que compartilham duas categorias. Um artigo pode aparecer em várias conexões; as larguras não são aditivas nem causais. Passe o cursor para ver as contagens.',
+  'Co-occurrences between': 'Coocorrências entre',
+  'Answers are grouped as entered, ignoring letter case.': 'As respostas são agrupadas como foram informadas, sem distinguir maiúsculas de minúsculas.',
+  'Answers are split at': 'As respostas são separadas em', 'names are shown as entered.': 'os nomes aparecem como foram informados.',
   'View connections and counts': 'Ver conexões e contagens',
   'View individual answers': 'Ver respostas individuais', 'Results by question': 'Resultados por pergunta',
   'Explore the answers for each dimension.': 'Explore as respostas de cada dimensão.',
@@ -32,6 +60,7 @@ const PT = {
   'Agent codings are pre-fills and may require review. Counts use answered papers as the denominator.': 'As codificações de agentes são pré-preenchimentos e podem precisar de revisão. Os percentuais usam os artigos respondidos como denominador.',
   'Multiple answers allowed; percentages may add up to more than 100%.': 'Permite várias respostas; os percentuais podem somar mais de 100%.',
   'Findings are listed individually and are not counted.': 'Os resultados são apresentados individualmente e não são contabilizados.',
+  'Answers are listed individually and are not counted.': 'As respostas são apresentadas individualmente e não são contabilizadas.',
   'No answers yet.': 'Ainda não há respostas.',
 
   'Article taxonomy': 'Taxonomia do artigo', 'Coded from': 'Codificado a partir de', 'Abstract only': 'Somente o resumo',
@@ -201,6 +230,11 @@ const PT = {
   'Run search & import': 'Buscar e importar',
   'Searching OpenAlex…': 'Buscando no OpenAlex…',
   'OpenAlex search completed.': 'Busca no OpenAlex concluída.',
+  'Checking the result count…': 'Conferindo o total de resultados…',
+  'Searching…': 'Buscando…',
+  'Search completed.': 'Busca concluída.',
+  'Search databases': 'Buscar nas bases',
+  'No installed connector runs this source. Import its results instead.': 'Nenhum conector instalado executa esta fonte. Importe os resultados.',
   'THE LITERATURE WORKSPACE': 'O ESPAÇO DA REVISÃO',
   '● Local workspace': '● Espaço local',
   '● Private workspace': '● Espaço privado',
@@ -431,6 +465,8 @@ const EN = {
 };
 
 const PATTERNS_PT = [
+  [/^(\d+) results reported\. Retrieve and import all of them\?$/, '$1 resultados informados. Recuperar e importar todos?'],
+  [/^(\d+) results reported\. Nothing was imported\.$/, '$1 resultados informados. Nada foi importado.'],
   [/^AI NOTE · (.+)$/, 'NOTA DA IA · $1'],
   [/^AI: Retain for coding$/, 'IA: reter'],
   [/^AI: Exclude$/, 'IA: excluir'],

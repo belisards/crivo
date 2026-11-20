@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import confirm_setup, navigate
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -39,6 +40,13 @@ with tempfile.TemporaryDirectory() as tmp:
             page = browser.new_page(locale='en-US', viewport={'width': 1440, 'height': 1000})
             errors = []
             page.on('pageerror', lambda e: errors.append(str(e)))
+            answers, dialogs = [False], []
+
+            def answer(dialog):
+                dialogs.append(dialog.message)
+                dialog.accept() if (answers.pop(0) if answers else True) else dialog.dismiss()
+
+            page.on('dialog', answer)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.locator('#workspaceTools summary').click()
             page.locator('#newRun').click()
@@ -50,12 +58,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 {'name': 'empty', 'source': 'openalex', 'language': 'pt', 'query': 'zero-results'},
                 {'name': 'manual', 'source': 'external-source', 'language': 'en', 'query': 'offline strategy'},
             ]
+            confirm_setup(page)
             page.locator('#advancedConfig summary').click()
             page.locator('#config').fill(json.dumps(config))
+            confirm_setup(page)
             page.get_by_role('button', name='Create project', exact=True).click()
             page.get_by_role('heading', name='OpenAlex UI fixture').wait_for()
-            page.locator('#workspaceTools summary').click()
-            page.locator('nav [data-view=search]').click()
+            navigate(page, 'search')
             assert page.locator('#searchContext').inner_text().find(config['question']) >= 0
             assert page.locator('#searchQuery option').count() == 3
             assert not calls
@@ -65,22 +74,27 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not calls
             page.select_option('#searchQuery', 'main')
             page.get_by_role('button', name='Run search & import').click()
+            page.locator('#searchStatus').filter(has_text='1 results reported. Nothing was imported.').wait_for()
+            assert dialogs == ['1 results reported. Retrieve and import all of them?'] and len(calls) == 1
+            assert 'per_page=1' in calls[0] and not store.export(store.runs()[0]['id'])['records']
+            calls.clear()
+            page.get_by_role('button', name='Run search & import').click()
             page.locator('#searchStatus').filter(has_text='1 records retrieved').wait_for()
             exported = store.export(store.runs()[0]['id'])
             assert len(exported['records']) == 1
             assert exported['imports'][0]['search']['complete']
             assert len(exported['imports'][0]['raw_pages']) == 1
             page.locator('#searchResults').get_by_text('Fixture search result', exact=True).wait_for()
-            assert len(calls) == 1
+            assert len(calls) == 2
             page.select_option('#searchQuery', 'empty')
             assert 'No executions for this strategy yet.' in page.locator('#searchHistory').inner_text()
-            assert len(calls) == 1
+            assert len(calls) == 2
             page.get_by_role('button', name='Run search & import').click()
             page.locator('#searchStatus').filter(has_text='0 records retrieved').wait_for()
             assert page.locator('#searchQuery').input_value() == 'empty'
             assert 'No records were returned by this execution.' in page.locator('#searchResults').inner_text()
             assert page.locator('#searchHistory [data-import-id]').count() == 1
-            assert len(calls) == 2
+            assert len(calls) == 4
             rid = store.runs()[0]['id']
             store.import_records(rid, 'openalex', 'political exposure', [{'title': 'Unlinked manual fixture'}])
             page.reload()
@@ -101,8 +115,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#searchHistory details [data-import-id]').first.click()
             page.get_by_role('button', name='Review paper', exact=True).click()
             page.locator('#paper').get_by_text('Unlinked manual fixture', exact=True).first.wait_for()
-            page.locator('#workspaceTools summary').click()
-            page.locator('nav [data-view=search]').click()
+            navigate(page, 'search')
             assert page.get_by_text('People & invitations', exact=True).count() == 0
             page.get_by_role('button', name='Português', exact=True).click()
             page.get_by_role('heading', name='Plano de pesquisa', exact=True).wait_for()

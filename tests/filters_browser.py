@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from browser_helpers import navigate, open_review
 from playwright.sync_api import sync_playwright
 
 from crivo.core import Store
@@ -35,10 +36,10 @@ with sync_playwright() as p:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script("localStorage.setItem('crivo-language','en')")
     page.goto(f'http://127.0.0.1:{server.server_port}/')
+    open_review(page)
     page.wait_for_selector('.record')
     assert page.locator('.record').count() == 4
-    page.locator('#workspaceTools summary').click()
-    page.locator('nav [data-view=filters]').click()
+    navigate(page, 'filters')
     page.fill('#filterForm [name=name]', 'Video platforms')
     page.fill('#filterForm [name=terms]', 'YouTube*\nTikTok\nInstagram*')
     page.get_by_role('button', name='Preview').click()
@@ -46,7 +47,7 @@ with sync_playwright() as p:
     assert store.filters(run) == []
     page.get_by_role('button', name='Apply filter').click()
     page.locator('#notice', has_text='Keyword filter applied').wait_for()
-    page.locator('nav [data-view=screen]').click()
+    page.locator('#appMenu [data-view=screen]').click()
     assert page.locator('.record').count() == 3, page.locator('.record').count()
     assert page.locator('#queueSummary').inner_text() == '1 hidden by keyword filters · 1 unverifiable'
     page.select_option('#statusFilter', 'filtered')
@@ -57,11 +58,10 @@ with sync_playwright() as p:
     page.click('[data-language]')
     page.locator('#queueSummary', has_text='1 ocultos por filtros').wait_for()
     page.click('[data-language]')
-    page.locator('#workspaceTools summary').click()
-    page.locator('nav [data-view=filters]').click()
+    navigate(page, 'filters')
     page.get_by_role('button', name='Switch off').click()
     page.locator('#notice', has_text='back in the queue').wait_for()
-    page.locator('nav [data-view=screen]').click()
+    page.locator('#appMenu [data-view=screen]').click()
     assert page.locator('.record').count() == 4
     browser.close()
 server.shutdown()
