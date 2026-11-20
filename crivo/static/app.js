@@ -185,12 +185,16 @@ function showView(name) {
   document.body.dataset.view = name;
   document.querySelectorAll('.view').forEach(el => el.classList.toggle('hidden', el.id !== name));
   syncNav();
+  if (name === 'protocol') window.ProtocolUI?.render();
+  if (name === 'duplicates') renderDuplicates();
+  if (name === 'filters') renderFilters();
   window.dispatchEvent(new CustomEvent('crivo:view', {detail: {section: name}}));
 }
 
 function navigationGroup(name) {
   if (['explorer', 'search', 'import', 'duplicates', 'filters'].includes(name)) return 'library';
   if (['screen', 'suggestions'].includes(name)) return 'review';
+  if (name === 'report') return 'report';
   return name === 'results' ? 'findings' : ['overview', 'protocol'].includes(name) ? 'home' : null;
 }
 function syncNav() {
@@ -230,7 +234,7 @@ function view(name) {
 // /runs/RUN/SECTION, where the screening section is `screen` (or `eligibility` / `coding`
 // for full-text runs) and may end with /RECORD. Other views keep the current URL.
 
-const SECTIONS = ['overview', 'explorer', 'results', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
+const SECTIONS = ['overview', 'explorer', 'results', 'report', 'suggestions', 'search', 'screen', 'protocol', 'duplicates', 'filters', 'import'];
 
 function routePath() {
   if (section !== 'screen') return `/runs/${current.id}/${section}`;
@@ -324,7 +328,47 @@ function stage() {
 }
 
 function stageLabel(name) {
-  return {title_abstract: 'T/A', full_text: 'Full text'}[name] || name;
+  return {title_abstract: 'Title & abstract', full_text: 'Full text'}[name] || name;
+}
+
+// Stage of any run; a run without an explicit stage uses its method's first stage.
+function runStage(run) {
+  return run?.snapshot.active_stage || run?.snapshot.method_snapshot.stages[0];
+}
+
+function projectRuns() {
+  return runs.filter(r => r.project_id === current?.project_id).sort((a, b) => b.position - a.position);
+}
+
+function latestRunForStage(name) {
+  return projectRuns().find(r => runStage(r) === name);
+}
+
+// Version picker grouped by stage, newest first, so stage and version read separately.
+function renderRunPicker() {
+  const list = projectRuns();
+  const order = [...new Set([...(current?.snapshot.method_snapshot.stages || []), ...list.map(runStage)])];
+  $('#runs').innerHTML = order.filter(s => list.some(r => runStage(r) === s)).map(s =>
+    `<optgroup label="${esc(translateText(stageLabel(s)))}">${list.filter(r => runStage(r) === s).map(r =>
+      `<option value="${r.id}">${esc(r.snapshot.version)} · #${r.position}</option>`).join('')}</optgroup>`).join('');
+  if (current) $('#runs').value = current.id;
+  renderStageSwitch();
+}
+
+function renderStageSwitch() {
+  const box = $('#stageSwitch');
+  const stages = current?.snapshot.method_snapshot.stages || [];
+  box.classList.toggle('hidden', stages.length < 2);
+  if (!current) return;
+  box.querySelectorAll('button[data-stage]').forEach(button => {
+    const name = button.dataset.stage;
+    const active = runStage(current) === name;
+    const target = latestRunForStage(name);
+    button.classList.toggle('hidden', !stages.includes(name));
+    button.classList.toggle('missing', !target);
+    button.setAttribute('aria-pressed', String(active));
+    button.title = translateText(active ? 'Current review stage' : target ? `Open the latest ${stageLabel(name).toLowerCase()} version` : 'Start this stage as a new version');
+  });
 }
 
 // Latest judgment in the run's active stage (or overall when the run has none).
@@ -404,27 +448,24 @@ function matchesFilter(record, filter) {
 
 async function refresh(runId = current?.id) {
   const requestVersion = ++refreshVersion;
-  const nextRuns = await api('runs');
-  const nextRun = nextRuns.find(r => r.id === runId) || nextRuns[0] || null;
-  const data = nextRun ? await Promise.all([
-    api(`runs/${nextRun.id}/records`), api(`runs/${nextRun.id}/filters`), api(`runs/${nextRun.id}/imports`),
-    api(`runs/${nextRun.id}/taxonomies`),
-  ]) : [[], [], [], []];
+  const workspace = await api('workspace' + (runId ? '/' + encodeURIComponent(runId) : ''));
   if (requestVersion !== refreshVersion) return;
-  runs = nextRuns;
-  current = nextRun;
-  [records, keywordFilters, collectionImports, taxonomies] = data;
+  runs = workspace.runs;
+  current = workspace.current;
+  records = workspace.records;
+  keywordFilters = workspace.filters;
+  collectionImports = workspace.imports;
+  taxonomies = workspace.taxonomies;
   const projects = [...new Map(runs.map(r => [r.project_id, r.project_name])).entries()];
   $('#projects').innerHTML = projects.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('');
   if (current) $('#projects').value = current.project_id;
-  $('#runs').innerHTML = runs.filter(r => r.project_id === current?.project_id).sort((a,b) => b.position - a.position).map(r => `<option value="${r.id}">${esc(r.snapshot.version)} · ${esc(stageLabel(r.snapshot.active_stage || r.snapshot.method_snapshot.stages[0]))} · #${r.position}</option>`).join('');
-  if (current) $('#runs').value = current.id;
+  renderRunPicker();
   render();
 }
 
 function render() {
   window.ResultsUI?.render();
-  window.ProtocolUI?.render();
+  if (section === 'protocol') window.ProtocolUI?.render();
   renderSearch();
   renderFlow();
   if (!current) return;
@@ -458,8 +499,8 @@ function render() {
   if (!selected || !visible.some(r => r.id === selected)) selected = nextUnreviewed() || visible[0]?.id;
   renderList();
   renderPaper();
-  renderDuplicates();
-  renderFilters();
+  if (section === 'duplicates') renderDuplicates();
+  if (section === 'filters') renderFilters();
   window.ExplorerUI?.render();
   window.SuggestionsUI?.render();
   syncNav();
@@ -1220,17 +1261,37 @@ $('#projects').onchange = safe(async event => {
   restoreReview();
   render();
 });
-$('#runs').onchange = safe(async event => {
-  if (!mayLeave()) { event.target.value = current.id; return; }
+async function switchRun(runId, keepSection = false) {
+  if (!mayLeave()) { $('#runs').value = current.id; return; }
   dirty = false;
   rememberReview();
-  current = runs.find(r => r.id === event.target.value);
+  current = runs.find(r => r.id === runId);
   resetRunState();
-  showView('overview');
+  // A stage switch keeps the reader where they are; a version pick opens the overview.
+  showView(keepSection && ['screen', 'overview', 'explorer', 'results'].includes(section) ? section : 'overview');
   pushNext = true;
   await refresh();
   restoreReview();
   render();
+}
+$('#runs').onchange = safe(event => switchRun(event.target.value));
+$('#stageSwitch').onclick = safe(async event => {
+  const button = event.target.closest('button[data-stage]');
+  if (!button || !current) return;
+  const name = button.dataset.stage;
+  if (runStage(current) === name) return;
+  const target = latestRunForStage(name);
+  if (target) return switchRun(target.id, true);
+  // No version exists for this stage yet: open the version dialog with the stage preset.
+  const config = structuredClone(current.snapshot);
+  delete config.method_snapshot;
+  config.active_stage = name;
+  config.version += name === 'full_text' ? '-full-text' : '-screening';
+  openRun(config, current);
+});
+// Labels set from script (optgroup labels, titles) follow the language toggle.
+document.addEventListener('click', event => {
+  if (event.target.closest('[data-language]')) setTimeout(renderRunPicker);
 });
 
 document.querySelectorAll('#appMenu button[data-view], #sectionNav button[data-view]').forEach(button => {
@@ -1429,12 +1490,23 @@ document.addEventListener('keydown', event => {
     await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, {once: true}));
   }
   try {
-    methods = await api('methods');
-    $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
     window.ProtocolUI.mount();
-    await applyRoute(true);
+    // Methods and route data are independent; avoid an extra network round trip.
+    await Promise.all([
+      api('methods').then(data => {
+        methods = data;
+        $('#methodSelect').innerHTML = methods.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+      }),
+      applyRoute(true),
+    ]);
+    applyLanguage();
+    $('#startup').hidden = true;
+    delete document.body.dataset.loading;
   } catch (error) {
-    notice(error.message, true);
+    document.body.dataset.loading = 'error';
+    $('#startupTitle').textContent = 'Unable to open your workspace';
+    $('#startupMessage').textContent = error.message;
+    return;
   }
   // Downstream apps wait for this before changing the initial view.
   window.crivoReady = true;

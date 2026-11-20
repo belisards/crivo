@@ -95,9 +95,9 @@ class Projects(unittest.TestCase):
     def test_upgrade_preserves_legacy_runs(self):
         legacy = Path(self.tmp.name) / 'legacy.sqlite'
         with sqlite3.connect(legacy) as db:
-            for script in MIGRATIONS[:-1]:
+            for script in MIGRATIONS[:7]:
                 db.executescript(script)
-            db.execute(f'PRAGMA user_version={len(MIGRATIONS) - 1}')
+            db.execute('PRAGMA user_version=7')
             db.execute('INSERT INTO runs VALUES(?,?,?,?,?)', ('old', 'Legacy', '2026', json.dumps(self.config), 'frozen-hash'))
         upgraded = Store(legacy)
         run = upgraded.run('old')

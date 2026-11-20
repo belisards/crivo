@@ -87,6 +87,10 @@ MIGRATIONS = [
     INSERT INTO project_runs SELECT id, id, 1, NULL FROM runs;
     CREATE INDEX project_runs_project ON project_runs(project_id);
     """,
+    """
+    CREATE TABLE reports(run_id TEXT NOT NULL REFERENCES runs(id), revision INTEGER NOT NULL,
+        body TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(run_id, revision));
+    """,
 ]
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -877,6 +881,28 @@ class Store:
             raise CrivoError('Stored document does not match its hash')
         return {**document_view(row), 'record_id': row['record_id']}, content
 
+    def report(self, rid):
+        self.run(rid)
+        with self.connect() as db:
+            row = db.execute('SELECT * FROM reports WHERE run_id=? ORDER BY revision DESC LIMIT 1', (rid,)).fetchone()
+        return dict(row) if row else {'run_id': rid, 'revision': 0, 'body': '', 'created': None}
+
+    def save_report(self, rid, body, expected_previous):
+        self.run(rid)
+        if not isinstance(body, str) or len(body) > 1_000_000:
+            raise ValueError('Report must be text of at most 1,000,000 characters')
+        if type(expected_previous) is not int or expected_previous < 0:
+            raise ValueError('Report revision must be a non-negative integer')
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            previous = db.execute('SELECT COALESCE(MAX(revision),0) FROM reports WHERE run_id=?', (rid,)).fetchone()[0]
+            if previous != expected_previous:
+                raise Conflict('This report changed elsewhere. Download your draft before reloading to merge the changes.')
+            revision, created = previous + 1, stamp()
+            db.execute('INSERT INTO reports VALUES(?,?,?,?)', (rid, revision, body, created))
+            self.event(db, rid, 'report_saved', {'revision': revision})
+        return {'run_id': rid, 'revision': revision, 'body': body, 'created': created}
+
     def export(self, rid):
         run = self.run(rid)
         with self.connect() as db:
@@ -893,6 +919,7 @@ class Store:
             'records': self.records(rid),
             'filters': self.filters(rid),
             'taxonomies': self.taxonomies(rid),
+            'report': self.report(rid),
             'imports': imports,
             'events': events,
         }

@@ -1,5 +1,6 @@
 """Local HTTP adapter. Downstream applications subclass the handler without touching the domain."""
 
+import hashlib
 import json
 import logging
 import mimetypes
@@ -29,6 +30,8 @@ STATIC_FILES = {
     '/search.css': 'search.css',
     '/explorer.js': 'explorer.js',
     '/explorer.css': 'explorer.css',
+    '/report.js': 'report.js',
+    '/report.css': 'report.css',
     '/results.js': 'results.js',
     '/results.css': 'results.css',
     '/suggestions.js': 'suggestions.js',
@@ -38,7 +41,7 @@ STATIC_FILES = {
 }
 # Interface paths that load the single-page app, which then restores the section from the URL.
 SPA_ROUTE = re.compile(
-    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|results|suggestions|search|protocol|duplicates|filters|import))?)/?'
+    r'/(search|runs/[0-9A-Za-z_-]+(/(screen|eligibility|coding)(/[0-9A-Za-z_-]+)?|/(overview|explorer|results|report|suggestions|search|protocol|duplicates|filters|import))?)/?'
 )
 log = logging.getLogger('crivo.server')
 
@@ -68,7 +71,7 @@ def handler(store):
             self.send_response(code)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Cache-Control', (headers or {}).get('Cache-Control', 'no-store'))
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header(
@@ -76,7 +79,8 @@ def handler(store):
                 CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") if content_type == 'application/pdf' else CSP,
             )
             for key, value in (headers or {}).items():
-                self.send_header(key, value)
+                if key.lower() != 'cache-control':
+                    self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -102,9 +106,21 @@ def handler(store):
         def suggestion_data(self, data):
             return data
 
+        def asset(self, body, content_type):
+            # Revalidate on every use: deploys take effect immediately, unchanged
+            # assets reuse browser bytes. Authentication still runs before this.
+            tag = '"' + hashlib.sha256(body).hexdigest() + '"'
+            headers = {'Cache-Control': 'private, no-cache', 'ETag': tag}
+            matches = self.headers.get('If-None-Match', '').split(',')
+            if any(value.strip().removeprefix('W/') in (tag, '*') for value in matches):
+                return self.reply(304, b'', content_type, headers)
+            return self.reply(200, body, content_type, headers)
+
         def static(self, filename):
             file = STATIC / filename
             content_type = STATIC_TYPES.get(file.suffix) or mimetypes.guess_type(file.name)[0]
+            if file.suffix != '.html':
+                return self.asset(file.read_bytes(), content_type + '; charset=utf-8')
             return self.reply(200, file.read_bytes(), content_type + '; charset=utf-8')
 
         def read_json(self):
@@ -136,6 +152,22 @@ def handler(store):
                 return self.static('index.html')
             if path == '/health':
                 return self.reply(200, {'status': 'ok', 'version': __version__})
+            if parts[:2] == ['api', 'workspace'] and len(parts) in (2, 3):
+                runs = store.runs()
+                requested = parts[2] if len(parts) == 3 else None
+                current = next((run for run in runs if run['id'] == requested), runs[0] if runs else None)
+                rid = current['id'] if current else None
+                return self.reply(
+                    200,
+                    {
+                        'runs': runs,
+                        'current': current,
+                        'records': store.records(rid) if rid else [],
+                        'filters': store.filters(rid) if rid else [],
+                        'imports': store.collection_imports(rid) if rid else [],
+                        'taxonomies': store.taxonomies(rid) if rid else [],
+                    },
+                )
             if path == '/api/methods':
                 return self.reply(200, list(store.registry.methods.values()))
             if path == '/api/providers':
@@ -160,6 +192,7 @@ def handler(store):
                 rid, operation = parts[2:]
                 routes = {
                     'records': store.records,
+                    'report': store.report,
                     'imports': store.collection_imports,
                     'export': store.export,
                     'dedupe': store.deduplicate,
@@ -197,6 +230,8 @@ def handler(store):
                     return self.reply(200, store.set_filter_active(rid, data['filter_id'], data['active']))
             if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                 rid, operation = parts[2:]
+                if operation == 'report':
+                    return self.reply(200, store.save_report(rid, data['body'], data['expected_previous']))
                 if operation == 'filters':
                     return self.reply(201, store.add_filter(rid, data['filter']))
                 if operation == 'import':

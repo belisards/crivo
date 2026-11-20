@@ -22,6 +22,7 @@ Cross-origin requests and unexpected `Host` headers are rejected. Errors return
 | GET | /api/projects/PROJECT | Project metadata, ordered runs, and latest_run_id |
 | POST | /api/projects/PROJECT/rename | `{name, expected_previous: current_name}`; stale names return 409 |
 | POST | /api/projects/PROJECT/consolidate | `{expected_previous: {RUN: {project_id, position}, ...}}`; all versions of every participating project must be included |
+| GET | /api/workspace or /api/workspace/RUN | `{runs, current, records, filters, imports, taxonomies}`; missing or unknown RUN selects the first run, empty workspace returns `current: null` and empty arrays |
 | GET | /api/runs | runs and snapshots |
 | POST | /api/runs | `{name, config}` → first run in a new project; add `project_id`, `parent_run_id`, and `expected_previous` (observed latest run ID) to create a version |
 | GET | /api/runs/RUN/records | records, provenance and history |

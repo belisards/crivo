@@ -48,7 +48,7 @@ with sync_playwright() as p:
     pg.locator(f'[data-record="{a}"]').click()
     pg.locator('.document-links > summary').click()
     paper = pg.locator('#paper').inner_text()
-    assert 'A.pdf' in paper and 'Earlier stages: T/A → avancar' in paper, paper
+    assert 'A.pdf' in paper and 'Earlier stages: Title & abstract → avancar' in paper, paper
     assert pg.locator('[name=stage]').input_value() == 'full_text'
     assert pg.locator('textarea[name=rationale]').input_value() == ''
     href = pg.locator('.documents a').get_attribute('href')

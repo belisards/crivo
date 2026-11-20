@@ -10,12 +10,27 @@
   <link rel="stylesheet" href="/search.css">
   <link rel="stylesheet" href="/explorer.css">
   <link rel="stylesheet" href="/results.css">
+  <link rel="stylesheet" href="/report.css">
   <link rel="stylesheet" href="/suggestions.css">
 </head>
-<body data-view="screen">
+<body data-view="overview" data-loading="true">
+  <section id="startup" class="startup" aria-labelledby="startupTitle">
+    <a class="brand" href="/" aria-label="Crivo">⬡ <span>Crivo</span></a>
+    <div class="startup-card">
+      <div class="startup-indicator" aria-hidden="true"></div>
+      <h1 id="startupTitle">Opening your workspace</h1>
+      <p id="startupMessage" role="status" aria-live="polite">Loading your projects and papers…</p>
+      <a class="button outline" href="" id="startupRetry">Reload page</a>
+      <noscript><p>JavaScript is required to open this workspace.</p></noscript>
+    </div>
+  </section>
   <header class="appbar">
     <a class="brand" href="/" aria-label="Crivo">⬡ <span>Crivo</span></a>
     <select id="projects" aria-label="Active project"></select>
+    <div id="stageSwitch" class="stage-switch hidden" role="group" aria-label="Review stage">
+      <button type="button" data-stage="title_abstract" aria-pressed="false">Title & abstract</button>
+      <button type="button" data-stage="full_text" aria-pressed="false">Full text</button>
+    </div>
     <select id="runs" aria-label="Project version"></select>
     <button id="menuToggle" class="outline icon-button" aria-expanded="false" aria-controls="appMenu" aria-label="Menu">☰</button>
     <nav id="appMenu" class="workspace-nav" aria-label="Workspace navigation">
@@ -23,6 +38,7 @@
       <button data-view="explorer">Library</button>
       <button data-view="screen" data-flow="screen"><span id="screenNavLabel">Review</span><span class="step-count"></span></button>
       <button data-view="results">Findings</button>
+      <button data-view="report">Notepad</button>
     </nav>
     <div class="appbar-tools">
       <details id="workspaceTools" class="workspace-tools">
@@ -63,6 +79,15 @@
       <div data-nav-group="findings"><span>Review findings</span><a id="export" class="button outline" href="#">Export this project ↗</a></div>
     </nav>
     <div id="notice" role="status" aria-live="polite"></div>
+
+    <section id="report" class="view hidden" aria-label="Notepad">
+      <div class="notepad-heading"><div><h1>Notepad</h1><p>A place to develop your ideas and write.</p></div><div class="notepad-actions"><button id="reportSave">Save</button><button id="reportDownload" class="outline">Download</button></div></div>
+      <div class="notepad-toolbar"><span id="reportStatus" role="status" aria-live="polite"></span><button id="reportToggleReferences" class="outline" aria-expanded="false" aria-controls="reportReferencePanel">References</button></div>
+      <div class="report-layout">
+        <div class="notepad-paper"><label for="reportBody" class="notepad-label">Your notes</label><textarea id="reportBody" rows="22" placeholder="Start with an idea…" data-no-translate></textarea><details id="reportCited"><summary>Cited references</summary><ol id="reportBibliography" data-no-translate></ol></details></div>
+        <aside id="reportReferencePanel" class="notepad-references" hidden><div class="notepad-reference-heading"><h2>References</h2><button id="reportCloseReferences" class="outline icon-button" aria-label="Close references">×</button></div><label for="reportSearch" class="notepad-label">Find a paper</label><input id="reportSearch" type="search" placeholder="Search title, author or year"><p class="muted">Select a paper to cite it in your notes.</p><div id="reportReferences" data-no-translate></div></aside>
+      </div>
+    </section>
 
     <section id="overview" class="view hidden" aria-label="Review overview">
       <div id="nextStep" class="next-step"></div>
@@ -211,6 +236,7 @@
   <script src="/search.js"></script>
   <script src="/explorer.js"></script>
   <script src="/results.js"></script>
+  <script src="/report.js"></script>
   <script src="/suggestions.js"></script>
 </body>
 </html>

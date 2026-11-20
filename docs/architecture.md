@@ -77,3 +77,28 @@ binding, authentication, sessions, proxy trust and deployment policy. The privat
 application consumes these adapters and Store; it must not fork the review engine.
 Core changes should be checked against that application's integration suite
 before upgrading its pinned core dependency.
+
+## Workspace startup and rendering
+
+The browser loads method definitions and `GET /api/workspace[/RUN_ID]` concurrently.
+The workspace HTTP adapter composes existing store reads for runs, the selected
+run, records, filters, imports and taxonomies. It preserves complete review
+histories and does not mutate storage. These reads are not a transactional
+snapshot; writes continue to use the existing conflict checks. Existing granular
+API endpoints remain available for integrations. A missing run selects the first
+available run, matching the workspace's previous fallback behavior.
+
+A loading shell stays visible until the initial route and language are ready.
+Failed startup shows an error and reload action instead of exposing a partial
+workspace. Protocol, duplicate and filter panels render when opened; translation
+observes changed DOM subtrees rather than walking the entire page on each update.
+
+Static assets use content-based ETags and `private, no-cache`: browsers must
+revalidate, and unchanged assets receive a bodyless 304 response. HTML and API
+responses retain `no-store`. The instance package calls the same asset helper
+for its own styles and scripts. Authentication runs before asset revalidation;
+there is no shared cache of authenticated pages or workspace data.
+
+The workspace response still contains the selected run's complete record history.
+Pagination and record-detail fetching remain future work for very large reviews;
+they must preserve cross-record counts, exports and conflict semantics.

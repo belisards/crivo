@@ -2,7 +2,52 @@
 // Downstream apps may define EXTRA_PT (and EXTRA_PT_PATTERNS) before this script to add or override Portuguese strings.
 
 const PT = {
+  "Opening your workspace": "Abrindo seu espaço de trabalho",
+  "Loading your projects and papers…": "Carregando seus projetos e artigos…",
+  "Reload page": "Recarregar página",
+  "Unable to open your workspace": "Não foi possível abrir seu espaço de trabalho",
+  "JavaScript is required to open this workspace.": "É necessário habilitar JavaScript para abrir este espaço de trabalho.",
+  "Save": "Salvar",
+  "Download": "Baixar",
+  "References": "Referências",
+  "Notepad": "Bloco de notas",
+  "A place to develop your ideas and write.": "Um espaço para desenvolver suas ideias e escrever.",
+  "Your notes": "Suas notas",
+  "Start with an idea…": "Comece com uma ideia…",
+  "Close references": "Fechar referências",
+  "Select a paper to cite it in your notes.": "Selecione um artigo para citá-lo nas suas notas.",
+  "Final report": "Relatório final",
+  "Save draft": "Salvar rascunho",
+  "Download Markdown": "Baixar Markdown",
+  "Report text (Markdown supported)": "Texto do relatório (aceita Markdown)",
+  "Cited references": "Referências citadas",
+  "Insert a reference": "Inserir uma referência",
+  "Find a paper": "Encontrar um artigo",
+  "Search title, author or year": "Buscar título, autor ou ano",
+  "Select a paper to insert its citation at the cursor.": "Selecione um artigo para inserir sua citação no cursor.",
+  "Write your report and insert citations from your papers. Drafts are saved for this project version.": "Escreva seu relatório e insira citações dos artigos. Os rascunhos são salvos nesta versão do projeto.",
+  "Draft saved": "Rascunho salvo",
+  "Loading draft…": "Carregando rascunho…",
+  "Saving draft…": "Salvando rascunho…",
+  "Unsaved changes — save your draft before closing.": "Alterações não salvas — salve o rascunho antes de fechar.",
+  "Share of source": "Parcela da origem",
+  "Share of destination": "Parcela do destino",
+  "Share of filtered papers": "Parcela dos artigos filtrados",
+  "filtered papers": "artigos filtrados",
+  "Hover or focus to compare both ends": "Passe o cursor ou use o foco para comparar as duas pontas",
+  "Flow shares": "Proporções das conexões",
+  "Largest share first": "Maior proporção primeiro",
+  "Calculate flow shares using": "Calcular proporções usando",
+  "Source category papers": "Artigos da categoria de origem",
+  "Destination category papers": "Artigos da categoria de destino",
+  "All filtered papers": "Todos os artigos filtrados",
+  "Line widths show the selected share. Node percentages use filtered papers. Multiple answers overlap; shares may exceed 100% in total. Connections are pairwise, not complete paths or causal flows.": "A espessura das linhas mostra a proporção selecionada. As porcentagens dos nós usam os artigos filtrados. Respostas múltiplas se sobrepõem; a soma das proporções pode ultrapassar 100%. As conexões são entre pares, não trajetórias completas nem fluxos causais.",
+
   'Project version': 'Versão do projeto', 'Create a new version': 'Criar uma nova versão',
+  'Title & abstract': 'Título e resumo', 'Review stage': 'Etapa de revisão', 'Current review stage': 'Etapa de revisão atual',
+  'Open the latest title & abstract version': 'Abrir a versão mais recente de título e resumo',
+  'Open the latest full text version': 'Abrir a versão mais recente de texto completo',
+  'Start this stage as a new version': 'Iniciar esta etapa como uma nova versão',
   'Frozen version': 'Versão congelada', 'Original run name': 'Nome original da execução',
   'New version of': 'Nova versão de', 'Version label': 'Nome da versão',
   'Earlier versions and decisions remain unchanged. New versions start with an empty review queue.': 'As versões e decisões anteriores permanecem intactas. Novas versões começam com uma fila de revisão vazia.',
@@ -22,9 +67,27 @@ const PT = {
   'History & provenance': 'Histórico e proveniência',
 
   'Results': 'Resultados',
+  'Inputs': 'Entradas', 'Outputs': 'Saídas',
+  'No reported category': 'Sem categoria informada',
+  'Hover or focus a category to see its breakdown. Hover a connection to compare both ends.': 'Passe o cursor ou foque uma categoria para ver sua composição. Passe sobre uma conexão para comparar as duas pontas.',
+  'Percentages use the selected category’s papers. Multiple answers can overlap; totals may exceed 100%.': 'Os percentuais usam os artigos da categoria selecionada. Respostas múltiplas podem se sobrepor; os totais podem exceder 100%.',
   'Dimension': 'Dimensão', 'Move left': 'Mover para a esquerda',
   'Add dimension': 'Adicionar dimensão', 'Remove dimension': 'Remover dimensão',
   'Clear selection': 'Limpar seleção',
+  'Clear filters': 'Limpar filtros',
+  'Chart settings': 'Configurações do gráfico',
+  'Click a value to filter the next dimensions.': 'Clique em um valor para filtrar as próximas dimensões.',
+  'Categories can overlap. Connections show co-occurrence, not causal flows.': 'As categorias podem se sobrepor. As conexões mostram coocorrência, não fluxos causais.',
+  'Active filters': 'Filtros ativos',
+  'Remove filter': 'Remover filtro',
+  'All categories. Click a value to filter the next dimensions.': 'Todas as categorias. Clique em um valor para filtrar as próximas dimensões.',
+  'Next dimension': 'Próxima dimensão',
+  'Choose a value below to narrow these papers further.': 'Escolha um valor abaixo para refinar estes artigos.',
+  'All dimensions selected. Remove a filter to explore another branch.': 'Todas as dimensões selecionadas. Remova um filtro para explorar outro caminho.',
+  'Subtotal navigation': 'Navegação de subtotais',
+  'Subtotal': 'Subtotal',
+  'View papers': 'Ver artigos',
+  'Click a category or connection to explore its subtotal. Use the breadcrumb to go back, or View papers to open Explorer.': 'Clique em uma categoria ou conexão para explorar seu subtotal. Use o caminho de navegação para voltar, ou Ver artigos para abrir o Explorador.',
   'Click a category, connection or answer to open its papers in Explorer.': 'Clique em uma categoria, conexão ou resposta para abrir seus artigos no Explorador.',
   'Co-occurrence map': 'Mapa de coocorrências', 'papers': 'artigos',
   'Not enough coded dimensions to draw the map.': 'Não há dimensões codificadas suficientes para desenhar o mapa.',
@@ -514,31 +577,35 @@ function translateText(text) {
   return text;
 }
 
-function applyLanguage() {
+function applyLanguage(roots = [document.body]) {
   observer.disconnect();
   document.documentElement.lang = language === 'pt' ? 'pt-BR' : 'en';
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  let node;
-  while ((node = walker.nextNode())) {
-    if (node.parentElement.closest(SKIP)) continue;
-    let saved = originals.get(node);
-    if (!saved || node.textContent !== saved.last) saved = {original: node.textContent};
-    const translated = translateText(saved.original);
-    node.textContent = translated;
-    saved.last = translated;
-    originals.set(node, saved);
-  }
-  document.querySelectorAll('[placeholder],[aria-label]').forEach(el => {
-    const saved = attributes.get(el) || {};
-    for (const attr of ['placeholder', 'aria-label']) {
-      if (!el.hasAttribute(attr)) continue;
-      const value = el.getAttribute(attr);
-      if (!saved[attr] || value !== saved[attr].last) saved[attr] = {original: value};
-      saved[attr].last = translateText(saved[attr].original);
-      el.setAttribute(attr, saved[attr].last);
+  for (const root of roots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement.closest(SKIP)) continue;
+      let saved = originals.get(node);
+      if (!saved || node.textContent !== saved.last) saved = {original: node.textContent};
+      const translated = translateText(saved.original);
+      node.textContent = translated;
+      saved.last = translated;
+      originals.set(node, saved);
     }
-    attributes.set(el, saved);
-  });
+    const elements = [...root.querySelectorAll('[placeholder],[aria-label]')];
+    if (root.matches('[placeholder],[aria-label]')) elements.push(root);
+    elements.forEach(el => {
+      const saved = attributes.get(el) || {};
+      for (const attr of ['placeholder', 'aria-label']) {
+        if (!el.hasAttribute(attr)) continue;
+        const value = el.getAttribute(attr);
+        if (!saved[attr] || value !== saved[attr].last) saved[attr] = {original: value};
+        saved[attr].last = translateText(saved[attr].original);
+        el.setAttribute(attr, saved[attr].last);
+      }
+      attributes.set(el, saved);
+    });
+  }
   document.querySelectorAll('[data-language]').forEach(button => {
     button.textContent = language === 'pt' ? 'English' : 'Português';
     button.onclick = () => {
@@ -550,5 +617,10 @@ function applyLanguage() {
   observer.observe(document.body, {subtree: true, childList: true, characterData: true, attributeFilter: ['placeholder', 'aria-label']});
 }
 
-const observer = new MutationObserver(applyLanguage);
+const observer = new MutationObserver(mutations => {
+  // Translate only changed subtrees, not every paper and hidden panel again.
+  const roots = new Set(mutations.map(m => m.target.nodeType === Node.ELEMENT_NODE ? m.target : m.target.parentElement).filter(Boolean));
+  const changed = [...roots].filter(root => root.isConnected && ![...roots].some(other => other !== root && other.contains(root)));
+  if (changed.length) applyLanguage(changed);
+});
 applyLanguage();

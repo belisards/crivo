@@ -148,9 +148,9 @@ class Eligibility(unittest.TestCase):
     def test_migration_preserves_existing_coding_and_frozen_runs(self):
         old_path = Path(self.tmp.name) / 'old.sqlite'
         db = sqlite3.connect(old_path)
-        for script in MIGRATIONS[:-1]:
+        for script in MIGRATIONS[:7]:
             db.executescript(script)
-        db.execute(f'PRAGMA user_version={len(MIGRATIONS) - 1}')
+        db.execute('PRAGMA user_version=7')
         run = self.store.run(self.run)
         db.execute('INSERT INTO runs VALUES(?,?,?,?,?)', (run['id'], run['name'], run['created'], json.dumps(run['snapshot']), run['hash']))
         db.execute('INSERT INTO records VALUES(?,?,?,?,NULL,NULL)', (self.record, self.run, '{"title":"Paper"}', 'f'))
