@@ -9,8 +9,9 @@ from .taxonomy import MISSING
 
 try:
     from fpdf import FPDF
+    from fpdf.fonts import FontFace
 except ImportError:
-    FPDF = None
+    FPDF = FontFace = None
 
 # DejaVu Sans covers Latin, Cyrillic and Greek. fpdf2 does not bundle it: install the
 # system package (Debian: fonts-dejavu-core fonts-dejavu-extra) or set CRIVO_FONT_DIR.
@@ -28,33 +29,60 @@ def _add_fonts(pdf):
     raise CrivoError('PDF report needs the DejaVu Sans fonts (Debian: fonts-dejavu-core fonts-dejavu-extra)')
 
 
+MARGIN = 12
+INK, MUTED, SOFT, RULE, BAND = (30, 30, 30), (95, 95, 95), (130, 130, 130), (205, 205, 205), (236, 242, 236)
+ABSTRACT_LIMIT = 1400
+AUTHORS_LIMIT = 180
+
+
 class CodingReport(FPDF if FPDF else object):
-    """A4 PDF with header/footer, DejaVu Sans font, and project metadata."""
+    """Compact A4 report: running header, page numbers and tight margins."""
 
     def __init__(self, project_name, taxonomy_name, taxonomy_version):
         if FPDF is None:
             raise CrivoError('fpdf2 is not installed. Install it with: pip install "crivo[pdf]"')
         super().__init__(orientation='P', unit='mm', format='A4')
         _add_fonts(self)
-        self.set_auto_page_break(auto=True, margin=20)
+        self.set_margins(MARGIN, MARGIN, MARGIN)
+        self.set_auto_page_break(auto=True, margin=MARGIN)
         self.project_name = project_name
         self.taxonomy_label = f'{taxonomy_name} v{taxonomy_version}'
 
+    @property
+    def width(self):
+        return self.w - self.l_margin - self.r_margin
+
     def header(self):
         if self.page_no() == 1:
-            return  # Cover page has its own layout.
-        self.set_font('DejaVu', 'I', 7)
-        self.set_text_color(120, 120, 120)
-        self.cell(0, 6, f'{self.project_name}  —  {self.taxonomy_label}', align='L')
-        self.ln(8)
+            return
+        self.set_font('DejaVu', '', 6.5)
+        self.set_text_color(*SOFT)
+        self.cell(self.width / 2, 4, _clip(self.project_name, 90))
+        self.cell(self.width / 2, 4, _clip(self.taxonomy_label, 90), align='R', new_x='LMARGIN', new_y='NEXT')
+        self.set_draw_color(*RULE)
+        self.line(self.l_margin, self.y, self.w - self.r_margin, self.y)
+        self.ln(2.5)
 
     def footer(self):
-        if self.page_no() == 1:
-            return
-        self.set_y(-15)
-        self.set_font('DejaVu', 'I', 7)
-        self.set_text_color(120, 120, 120)
-        self.cell(0, 10, str(self.page_no()), align='C')
+        self.set_y(-8)
+        self.set_font('DejaVu', '', 6.5)
+        self.set_text_color(*SOFT)
+        self.cell(0, 4, str(self.page_no()), align='C')
+
+    def text_block(self, text, size=7.5, style='', color=INK, height=None):
+        self.set_font('DejaVu', style, size)
+        self.set_text_color(*color)
+        self.multi_cell(0, height or size * 0.45, text, new_x='LMARGIN', new_y='NEXT')
+
+    def label(self, text):
+        self.set_font('DejaVu', 'B', 7)
+        self.set_text_color(*MUTED)
+        self.cell(0, 4.2, text.upper(), new_x='LMARGIN', new_y='NEXT')
+
+
+def _clip(text, limit):
+    text = ' '.join(str(text or '').split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
 
 
 def _eligibility_of(record):
@@ -78,29 +106,148 @@ def _field_display(field, answer, missing_labels):
     labels.update(missing_labels)
     if field['type'] == 'single':
         return labels.get(answer.get('value'), answer.get('value', ''))
-    # multi
     return ', '.join(labels.get(v, v) for v in answer.get('values', []))
+
+
+def _evidence(answer):
+    """Quote, location and note of one answer as a single short paragraph."""
+    parts = []
+    quote = ' '.join((answer.get('quote') or '').split())
+    if quote:
+        parts.append(f'“{quote}”')
+    if (answer.get('location') or '').strip():
+        parts.append(f'({answer["location"].strip()})')
+    if (answer.get('note') or '').strip():
+        parts.append(f'Note: {answer["note"].strip()}')
+    return ' '.join(parts)
 
 
 def _render_toc(pdf, outline):
     pdf.set_x(pdf.l_margin)
-    pdf.set_font('DejaVu', 'B', 14)
-    pdf.set_text_color(30, 30, 30)
-    pdf.cell(0, 10, 'Table of Contents', new_x='LMARGIN', new_y='NEXT')
-    pdf.ln(2)
-    pdf.set_font('DejaVu', '', 9)
-    width = pdf.w - pdf.l_margin - pdf.r_margin
+    pdf.label('Contents')
+    pdf.set_font('DejaVu', '', 7.5)
     for section in outline:
-        title = section.name[:90] + ('...' if len(section.name) > 90 else '')
-        pdf.cell(width - 14, 5, title, link=pdf.add_link(page=section.page_number))
-        pdf.cell(14, 5, str(section.page_number), align='R', new_x='LMARGIN', new_y='NEXT')
+        pdf.set_text_color(*INK)
+        pdf.cell(pdf.width - 12, 4.2, _clip(section.name, 120), link=pdf.add_link(page=section.page_number))
+        pdf.set_text_color(*MUTED)
+        pdf.cell(12, 4.2, str(section.page_number), align='R', new_x='LMARGIN', new_y='NEXT')
+
+
+def _cover(pdf, project_name, question, definition, stats):
+    pdf.add_page()
+    pdf.set_font('DejaVu', 'B', 16)
+    pdf.set_text_color(*INK)
+    pdf.multi_cell(0, 7.5, project_name, new_x='LMARGIN', new_y='NEXT')
+    pdf.set_font('DejaVu', '', 9)
+    pdf.set_text_color(*MUTED)
+    pdf.cell(0, 5, f'Coding report · {definition["name"]} v{definition["version"]}', new_x='LMARGIN', new_y='NEXT')
+    if question:
+        pdf.ln(1.5)
+        pdf.text_block(question, size=8.5, style='I', color=MUTED)
+    pdf.ln(3)
+    # One band of key figures instead of a full cover page.
+    pdf.set_fill_color(*BAND)
+    cell = pdf.width / len(stats)
+    top = pdf.y
+    for value, caption in stats:
+        x = pdf.x
+        pdf.set_font('DejaVu', 'B', 12)
+        pdf.set_text_color(*INK)
+        pdf.cell(cell, 7, str(value), align='C', fill=True)
+        pdf.set_xy(x, top + 7)
+        pdf.set_font('DejaVu', '', 6.5)
+        pdf.set_text_color(*MUTED)
+        pdf.cell(cell, 4.5, caption, align='C', fill=True)
+        pdf.set_xy(x + cell, top)
+    pdf.set_xy(pdf.l_margin, top + 14.5)
+
+
+def _next_page(pdf):
+    if not getattr(pdf, 'fresh_page', False):
+        pdf.add_page()
+    pdf.fresh_page = False
+
+
+def _article(pdf, number, record, coding, fields, missing_labels):
+    data = record['data']
+    values = coding['data'].get('values', {})
+    _next_page(pdf)
+    pdf.start_section(_clip(data.get('title') or 'Untitled', 200))
+
+    pdf.set_font('DejaVu', 'B', 10.5)
+    pdf.set_text_color(*INK)
+    pdf.multi_cell(0, 5, f'{number}. {data.get("title") or "Untitled"}', new_x='LMARGIN', new_y='NEXT')
+    meta = ' · '.join(filter(None, [_clip(data.get('authors'), AUTHORS_LIMIT), str(data.get('year') or ''), data.get('doi') or data.get('url') or '']))
+    if meta:
+        pdf.text_block(meta, size=7, color=MUTED)
+    cdata = coding['data']
+    facts = [
+        'Basis: ' + ('full text' if cdata.get('basis') == 'full_text' else 'abstract'),
+        f'Coder: {cdata.get("reviewer") or "—"} ({cdata.get("actor_type", "human")})',
+        f'Coded: {(coding.get("created") or "")[:10]}',
+    ]
+    pdf.text_block('   '.join(facts), size=6.5, color=SOFT)
+    pdf.ln(1.5)
+
+    abstract = data.get('abstract') or ''
+    if abstract:
+        pdf.label('Abstract')
+        pdf.text_block(_clip(abstract, ABSTRACT_LIMIT), size=7, color=(55, 55, 55), height=3.1)
+        pdf.ln(1.5)
+
+    rows = [(f['label'], _field_display(f, values[f['id']], missing_labels), _evidence(values[f['id']]))
+            for f in fields if values.get(f['id'])]
+    if rows:
+        pdf.label('Coding')
+        pdf.set_font('DejaVu', '', 7)
+        pdf.set_draw_color(*RULE)
+        heading = FontFace(emphasis='BOLD', color=MUTED, fill_color=BAND, size_pt=6.5)
+        field_face = FontFace(emphasis='BOLD', color=(70, 70, 70), size_pt=6.8)
+        evidence_face = FontFace(emphasis='ITALICS', color=(90, 90, 90), size_pt=6.5)
+        widths = (34, 58, pdf.width - 92)
+        with pdf.table(col_widths=widths, width=pdf.width, line_height=3, padding=(0.8, 1.2),
+                       headings_style=heading, borders_layout='HORIZONTAL_LINES', text_align='LEFT',
+                       cell_fill_color=(248, 250, 247), cell_fill_mode='ROWS') as table:
+            table.row(['Field', 'Answer', 'Evidence'])
+            for label, answer, evidence in rows:
+                row = table.row()
+                row.cell(label, style=field_face)
+                row.cell(answer or '—')
+                row.cell(evidence, style=evidence_face)
+        pdf.ln(1.5)
+
+    summary = (cdata.get('summary') or '').strip()
+    if summary:
+        pdf.label('Coder summary')
+        pdf.text_block(summary, size=6.8, color=(55, 55, 55), height=3)
+
+
+def _uncoded(pdf, items):
+    _next_page(pdf)
+    pdf.start_section(f'Retained, not yet coded ({len(items)})')
+    pdf.set_font('DejaVu', 'B', 10.5)
+    pdf.set_text_color(*INK)
+    pdf.cell(0, 6, f'Retained papers not yet coded with this taxonomy ({len(items)})', new_x='LMARGIN', new_y='NEXT')
+    pdf.ln(1)
+    pdf.set_font('DejaVu', '', 7)
+    pdf.set_draw_color(*RULE)
+    heading = FontFace(emphasis='BOLD', color=MUTED, fill_color=BAND, size_pt=6.5)
+    with pdf.table(col_widths=(8, 120, 12, pdf.width - 140), width=pdf.width, line_height=3, padding=(0.8, 1.2),
+                   headings_style=heading, borders_layout='HORIZONTAL_LINES', text_align='LEFT',
+                       cell_fill_color=(248, 250, 247), cell_fill_mode='ROWS') as table:
+        table.row(['#', 'Title', 'Year', 'DOI / URL'])
+        for index, (record, _) in enumerate(items, 1):
+            data = record['data']
+            table.row([str(index), _clip(data.get('title') or 'Untitled', 220), str(data.get('year') or ''),
+                       _clip(data.get('doi') or data.get('url') or '', 60)])
 
 
 def generate(store, rid):
     """Build the coding report PDF and return bytes.
 
-    Raises CrivoError when preconditions are not met (no taxonomy, no retained records,
-    fpdf2 missing).
+    One page per coded paper (cover facts, abstract, a coding table that joins each
+    answer with its evidence, and the coder summary); uncoded retained papers share
+    one table at the end. Raises CrivoError when preconditions are not met.
     """
     if FPDF is None:
         raise CrivoError('fpdf2 is not installed. Install it with: pip install "crivo[pdf]"')
@@ -108,7 +255,6 @@ def generate(store, rid):
     run = store.run(rid)
     records = store.records(rid)
     taxonomies = store.taxonomies(rid)
-
     if not taxonomies:
         raise CrivoError('Add an article taxonomy before generating the report')
 
@@ -121,197 +267,27 @@ def generate(store, rid):
     if not retained:
         raise CrivoError('No retained records to include in the report')
 
-    # Separate coded (with this taxonomy version) from uncoded.
-    coded_records = []
-    uncoded_records = []
+    coded, uncoded = [], []
     for r in retained:
         coding = r['codings'][-1] if r.get('codings') else None
         if coding and coding['data'].get('taxonomy_id') == taxonomy['id']:
-            coded_records.append((r, coding))
+            coded.append((r, coding))
         else:
-            uncoded_records.append((r, None))
+            uncoded.append((r, None))
 
-    project_name = run['name']
-    question = run['snapshot'].get('question', '')
-    now = datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')
-
-    pdf = CodingReport(project_name, definition['name'], definition['version'])
-
-    # --- Cover page ---
-    pdf.add_page()
-    pdf.ln(50)
-    pdf.set_font('DejaVu', 'B', 22)
-    pdf.set_text_color(30, 30, 30)
-    pdf.multi_cell(0, 12, project_name, align='C', new_x='LMARGIN', new_y='NEXT')
-    pdf.ln(4)
-    pdf.set_font('DejaVu', '', 11)
-    pdf.set_text_color(80, 80, 80)
-    pdf.multi_cell(0, 7, 'Coding Report', align='C', new_x='LMARGIN', new_y='NEXT')
-    pdf.ln(10)
-    if question:
-        pdf.set_font('DejaVu', 'I', 10)
-        pdf.set_text_color(60, 60, 60)
-        pdf.multi_cell(0, 6, question, align='C', new_x='LMARGIN', new_y='NEXT')
-        pdf.ln(8)
-    pdf.set_font('DejaVu', '', 9)
-    pdf.set_text_color(100, 100, 100)
-    lines = [
-        f'Taxonomy: {definition["name"]} v{definition["version"]}',
-        f'Retained records: {len(retained)}',
-        f'Coded with this version: {len(coded_records)}',
-        f'Generated: {now}',
-    ]
-    for line in lines:
-        pdf.cell(0, 6, line, align='C', new_x='LMARGIN', new_y='NEXT')
-
-    all_items = coded_records + uncoded_records
-    # --- Table of contents: fpdf2 fills it after the record pages exist ---
-    pdf.add_page()
+    pdf = CodingReport(run['name'], definition['name'], definition['version'])
+    human = sum(1 for _, c in coded if c['data'].get('actor_type', 'human') == 'human')
+    _cover(pdf, run['name'], run['snapshot'].get('question', ''), definition, [
+        (len(retained), 'retained papers'), (len(coded), 'coded with this version'),
+        (human, 'human codings'), (len(coded) - human, 'agent codings'),
+        (datetime.now(UTC).strftime('%Y-%m-%d'), 'generated'),
+    ])
+    pdf.ln(2)
     pdf.insert_toc_placeholder(_render_toc, pages=1, allow_extra_pages=True)
+    pdf.fresh_page = True  # the placeholder already opened the next page
 
-
-    for record, coding in all_items:
-        data = record['data']
-        title = data.get('title', 'Untitled')
-
-        pdf.add_page()
-        pdf.start_section(title[:200])
-
-        # --- Record header ---
-        pdf.set_font('DejaVu', 'B', 12)
-        pdf.set_text_color(30, 30, 30)
-        pdf.multi_cell(0, 7, title, new_x='LMARGIN', new_y='NEXT')
-        pdf.ln(1)
-
-        # Authors, year, DOI/URL
-        meta_parts = []
-        if data.get('authors'):
-            meta_parts.append(data['authors'])
-        if data.get('year'):
-            meta_parts.append(str(data['year']))
-        pdf.set_font('DejaVu', '', 8)
-        pdf.set_text_color(80, 80, 80)
-        if meta_parts:
-            pdf.multi_cell(0, 5, ' — '.join(meta_parts), new_x='LMARGIN', new_y='NEXT')
-        doi_url = data.get('doi') or data.get('url')
-        if doi_url:
-            pdf.set_text_color(50, 80, 140)
-            pdf.multi_cell(0, 5, doi_url, new_x='LMARGIN', new_y='NEXT')
-        pdf.ln(3)
-
-        # --- Abstract ---
-        abstract = data.get('abstract', '')
-        if abstract:
-            pdf.set_font('DejaVu', 'B', 9)
-            pdf.set_text_color(30, 30, 30)
-            pdf.cell(0, 6, 'Abstract', new_x='LMARGIN', new_y='NEXT')
-            pdf.set_font('DejaVu', '', 8)
-            pdf.set_text_color(50, 50, 50)
-            pdf.multi_cell(0, 4.5, abstract, new_x='LMARGIN', new_y='NEXT')
-            pdf.ln(4)
-
-        if coding is None:
-            pdf.set_font('DejaVu', 'I', 9)
-            pdf.set_text_color(120, 120, 120)
-            pdf.cell(0, 6, 'Not yet coded with this taxonomy version.', new_x='LMARGIN', new_y='NEXT')
-            continue
-
-        coding_data = coding['data']
-
-        # --- Coding table ---
-        pdf.set_font('DejaVu', 'B', 9)
-        pdf.set_text_color(30, 30, 30)
-        basis_label = 'Full text' if coding_data.get('basis') == 'full_text' else 'Abstract'
-        pdf.cell(0, 6, f'Coding  (basis: {basis_label})', new_x='LMARGIN', new_y='NEXT')
-        pdf.ln(1)
-
-        values = coding_data.get('values', {})
-        for field in fields:
-            answer = values.get(field['id'])
-            if not answer:
-                continue
-
-            display = _field_display(field, answer, missing_labels)
-
-            # Field label (bold) + value
-            pdf.set_font('DejaVu', 'B', 8)
-            pdf.set_text_color(50, 50, 50)
-            label_w = pdf.get_string_width(field['label'] + ':  ') + 2
-            pdf.cell(label_w, 5, field['label'] + ':')
-            pdf.set_font('DejaVu', '', 8)
-            pdf.set_text_color(30, 30, 30)
-            remaining = pdf.w - pdf.l_margin - pdf.r_margin - label_w
-            # If the value is long, wrap it.
-            if pdf.get_string_width(display) > remaining:
-                pdf.ln(5)
-                pdf.multi_cell(0, 4.5, display, new_x='LMARGIN', new_y='NEXT')
-            else:
-                pdf.cell(0, 5, display, new_x='LMARGIN', new_y='NEXT')
-
-        pdf.ln(3)
-
-        # --- Evidence per field ---
-        has_evidence = False
-        for field in fields:
-            answer = values.get(field['id'])
-            if not answer:
-                continue
-            quote = answer.get('quote', '').strip()
-            location = answer.get('location', '').strip()
-            note = answer.get('note', '').strip()
-            if not quote and not location and not note:
-                continue
-
-            if not has_evidence:
-                pdf.set_font('DejaVu', 'B', 9)
-                pdf.set_text_color(30, 30, 30)
-                pdf.cell(0, 6, 'Evidence', new_x='LMARGIN', new_y='NEXT')
-                pdf.ln(1)
-                has_evidence = True
-
-            pdf.set_font('DejaVu', 'B', 8)
-            pdf.set_text_color(70, 70, 70)
-            pdf.cell(0, 5, field['label'], new_x='LMARGIN', new_y='NEXT')
-
-            if quote:
-                pdf.set_x(pdf.l_margin + 5)
-                pdf.set_font('DejaVu', 'I', 8)
-                pdf.set_text_color(60, 60, 60)
-                pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin - 5, 4.5, f'"{quote}"', new_x='LMARGIN', new_y='NEXT')
-
-            if location:
-                pdf.set_x(pdf.l_margin + 5)
-                pdf.set_font('DejaVu', '', 7)
-                pdf.set_text_color(100, 100, 100)
-                pdf.cell(0, 4, f'Location: {location}', new_x='LMARGIN', new_y='NEXT')
-
-            if note:
-                pdf.set_x(pdf.l_margin + 5)
-                pdf.set_font('DejaVu', '', 7)
-                pdf.set_text_color(100, 100, 100)
-                pdf.multi_cell(pdf.w - pdf.l_margin - pdf.r_margin - 5, 4, f'Note: {note}', new_x='LMARGIN', new_y='NEXT')
-
-            pdf.ln(1)
-
-        # --- Summary & metadata ---
-        pdf.ln(2)
-        pdf.set_draw_color(200, 200, 200)
-        pdf.line(pdf.l_margin, pdf.get_y(), pdf.w - pdf.r_margin, pdf.get_y())
-        pdf.ln(2)
-        pdf.set_font('DejaVu', '', 7)
-        pdf.set_text_color(100, 100, 100)
-        reviewer = coding_data.get('reviewer', '')
-        actor = coding_data.get('actor_type', 'human')
-        summary = coding_data.get('summary', '')
-        created = coding.get('created', '')
-        meta_lines = []
-        if reviewer:
-            meta_lines.append(f'Reviewer: {reviewer} ({actor})')
-        if summary:
-            meta_lines.append(f'Summary: {summary}')
-        if created:
-            meta_lines.append(f'Coded: {created}')
-        for line in meta_lines:
-            pdf.multi_cell(0, 4, line, new_x='LMARGIN', new_y='NEXT')
-
-    return pdf.output()
+    for number, (record, coding) in enumerate(coded, 1):
+        _article(pdf, number, record, coding, fields, missing_labels)
+    if uncoded:
+        _uncoded(pdf, uncoded)
+    return bytes(pdf.output())
