@@ -19,6 +19,9 @@ tmp = Path(tempfile.mkdtemp(prefix='crivo-routing-'))
 store = Store(tmp / 'review.sqlite')
 cfg = json.loads((root / 'examples/protocol.json').read_text())
 fixture = json.loads((root / 'examples/records.json').read_text())
+# Route ordering needs six independent papers; DOI linking is covered by collection tests.
+for index, record in enumerate(fixture):
+    record['doi'] = f'10.0000/routing-{index}'
 run = store.create_run('Routing · title and abstract', cfg)['id']
 store.import_records(run, 'fixture', '', fixture)
 ids = [r['id'] for r in store.records(run)]
