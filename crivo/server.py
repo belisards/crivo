@@ -188,6 +188,12 @@ def handler(store):
                 kind = 'application/pdf' if meta['media_type'] == 'application/pdf' else 'text/plain; charset=utf-8'
                 disposition = f'inline; filename="{safe_filename(meta["filename"])}"'
                 return self.reply(200, content, kind, {'Content-Disposition': disposition})
+            if len(parts) == 4 and parts[:2] == ['api', 'runs'] and parts[3] == 'coding-report':
+                from .report import generate
+
+                content = generate(store, parts[2])
+                name = safe_filename(store.run(parts[2])['name']) + '-coding-report.pdf'
+                return self.reply(200, content, 'application/pdf', {'Content-Disposition': f'inline; filename="{name}"'})
             if len(parts) == 4 and parts[:2] == ['api', 'runs']:
                 rid, operation = parts[2:]
                 routes = {

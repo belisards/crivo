@@ -105,3 +105,5 @@
 .results-map .map-flow-grid { margin-top: 16px; }
 .results-sankey .map-nodes [data-selected="true"] rect { stroke: #173c2a; stroke-width: 3px; }
 .results-sankey .map-nodes [data-selected="true"] text { font-weight: 700; }
+.results-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 18px 0; }
+.results-actions .button { padding: 7px 14px; font-size: .85rem; white-space: nowrap; }

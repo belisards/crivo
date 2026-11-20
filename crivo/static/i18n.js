@@ -109,6 +109,7 @@ const PT = {
   'Multiple answers allowed; percentages may add up to more than 100%.': 'Permite várias respostas; os percentuais podem somar mais de 100%.',
   'Answers are listed individually and are not counted.': 'As respostas são apresentadas individualmente e não são contabilizadas.',
   'No answers yet.': 'Ainda não há respostas.',
+  'Download coding report (PDF)': 'Baixar relatório de codificação (PDF)',
 
   'Article taxonomy': 'Taxonomia do artigo', 'Coded from': 'Codificado a partir de', 'Abstract only': 'Somente o resumo',
   'Evidence': 'Evidência', 'Quote, in the original wording': 'Trecho, na redação original', 'Not reported': 'Não relatado',
