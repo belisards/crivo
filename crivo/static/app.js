@@ -1422,7 +1422,7 @@ $('#searchForm').onsubmit = safe(async event => {
     const result = await api(`runs/${runId}/search`, {provider: query.source, query_name: queryName});
     if (current?.id === runId) {
       await refresh(runId);
-      $('#searchStatus').textContent = `${result.received} records retrieved. Complete search saved with provenance.`;
+      $('#searchStatus').textContent = `${result.received} records retrieved. Search results saved with provenance.`;
       notice('Search completed.');
     }
   } catch (error) {

@@ -79,7 +79,10 @@ window.ProtocolUI = (() => {
     return true;
   }
   function edit() {
-    const stages = typeof methods === 'undefined' ? [] : (methods.find(m => m.id === $p('#methodSelect').value)?.stages || []);
+    const methodId = $p('#methodSelect').value;
+    const frozen = typeof revisionOf !== 'undefined' && revisionOf?.snapshot.method_snapshot;
+    const method = frozen?.id === methodId ? frozen : methods.find(m => m.id === methodId);
+    const stages = method?.stages || [];
     const stageOptions = [...new Set([...stages, ...(draft.active_stage ? [draft.active_stage] : [])])];
     const pcc = object(draft.pcc) ? draft.pcc : {};
     $p('#protocolEditorFields').innerHTML = `<section data-setup-step="0"><details><summary>Review settings</summary><div class="protocol-form-grid">${field('Protocol version', draft.version, 'version')}

@@ -103,3 +103,14 @@ binding, authentication, sessions, proxy trust and deployment policy. The privat
 application consumes these adapters and Store; it must not fork the review engine.
 Core changes should be checked against that application's integration suite
 before upgrading its pinned core dependency.
+
+### Results display hints
+
+Taxonomy definitions may include `results` display hints: `maps` (a list of
+`{title, fields}`), `split` (field ID to separator), `list` (field IDs shown
+individually), and `geography` (text field IDs grouped by country and region).
+Hosting apps may supply `window.CRIVO_RESULTS` with the same shape. Legacy
+political-review taxonomies retain their display defaults when no hints exist.
+Chart dimensions can be changed locally without editing the frozen taxonomy or
+its coding. Selecting a bar, node, or connection opens exactly its papers in
+the Library, respecting the selected human/agent coding filter.

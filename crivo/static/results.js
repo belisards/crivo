@@ -192,5 +192,6 @@ window.ResultsUI = (() => {
     target.querySelector('#resultsActor').onchange = event => { actor = event.target.value; render(); };
   }
   window.addEventListener('crivo:view', event => { if (event.detail.section === 'results') render(); });
+  window.addEventListener('crivo:language', render);
   return {render};
 })();

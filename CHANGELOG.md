@@ -8,6 +8,13 @@ the JSON API; stored review data is always migrated forward, never rewritten.
 ## [0.5.0] - Unreleased
 
 ### Changed
+- Integrate preserved workspace, project versioning, search reproduction and
+  connector work. Keep JSON import previews, pagination, country grouping,
+  configurable chart dimensions and exact chart-to-Library selections.
+- Preserve a parent version's frozen methodology when revising its parameters;
+  retain legacy and extension methods rather than silently replacing them.
+- Support search-only connectors with explicit confirmation when no count preview
+  is available. Previews never execute a full search or create an import.
 - Replace the protocol's primary JSON editor with a structured form for the
   question, scope, criteria and named search strategies, preserving custom
   configuration fields. Connect the frozen research plan to search terms,

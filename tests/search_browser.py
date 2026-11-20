@@ -28,6 +28,13 @@ with tempfile.TemporaryDirectory() as tmp:
         }
 
     registry.search['openalex'] = OpenAlex(fetch=fetch)
+    plugin_calls = []
+
+    def search_only(query, config):
+        plugin_calls.append(query['name'])
+        return [{'title': 'Search-only connector result'}]
+
+    registry.search['search-only'] = search_only
     store = Store(Path(tmp) / 'core.sqlite', registry)
     server = ThreadingHTTPServer(('127.0.0.1', 0), handler(store))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -56,6 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
             config['queries'] = [
                 {'name': 'main', 'source': 'openalex', 'language': 'en', 'query': 'political exposure'},
                 {'name': 'empty', 'source': 'openalex', 'language': 'pt', 'query': 'zero-results'},
+                {'name': 'plugin', 'source': 'search-only', 'query': 'fixture'},
                 {'name': 'manual', 'source': 'external-source', 'language': 'en', 'query': 'offline strategy'},
             ]
             confirm_setup(page)
@@ -66,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_role('heading', name='OpenAlex UI fixture').wait_for()
             navigate(page, 'search')
             assert page.locator('#searchContext').inner_text().find(config['question']) >= 0
-            assert page.locator('#searchQuery option').count() == 3
+            assert page.locator('#searchQuery option').count() == 4
             assert not calls
             page.select_option('#searchQuery', 'manual')
             assert not page.locator('#executeSearch').is_visible()
@@ -116,6 +124,15 @@ with tempfile.TemporaryDirectory() as tmp:
             page.get_by_role('button', name='Review paper', exact=True).click()
             page.locator('#paper').get_by_text('Unlinked manual fixture', exact=True).first.wait_for()
             navigate(page, 'search')
+            page.select_option('#searchQuery', 'plugin')
+            answers.append(False)
+            page.get_by_role('button', name='Run search & import').click()
+            page.locator('#searchStatus').get_by_text('Nothing was imported.', exact=True).wait_for()
+            assert not plugin_calls
+            page.get_by_role('button', name='Run search & import').click()
+            page.locator('#searchStatus').filter(has_text='1 records retrieved').wait_for()
+            assert plugin_calls == ['plugin']
+            assert 'cannot preview' in dialogs[-1]
             assert page.get_by_text('People & invitations', exact=True).count() == 0
             page.get_by_role('button', name='Português', exact=True).click()
             page.get_by_role('heading', name='Plano de pesquisa', exact=True).wait_for()

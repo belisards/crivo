@@ -251,7 +251,10 @@ collection history.
 openalex QUERY --count-only`) asks the provider for the reported count with one
 single-record request. It returns `{count_only, reported_count, parameters,
 search_field, credential_source, checked}` with status 200 and creates no import or
-event.
+event. A connector without a count method returns
+`{count_only: true, supported: false, reported_count: null, run_id}` without
+calling the connector. The interface asks for confirmation before executing
+such a search; an unavailable count is never treated as zero.
 
 The search route reads no key from the request body. It uses the handler's
 `search_credentials()` (empty in core, so `OPENALEX_API_KEY` applies) and records

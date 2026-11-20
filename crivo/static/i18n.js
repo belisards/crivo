@@ -469,6 +469,7 @@ const EN = {
 };
 
 const PATTERNS_PT = [
+  [/^(\d+) records retrieved\. Search results saved with provenance\.$/, '$1 registros recuperados. Resultados salvos com proveniência.'],
   [/^(\d+) results reported\. Retrieve and import all of them\?$/, '$1 resultados informados. Recuperar e importar todos?'],
   [/^(\d+) results reported\. Nothing was imported\.$/, '$1 resultados informados. Nada foi importado.'],
   [/^AI NOTE · (.+)$/, 'NOTA DA IA · $1'],
@@ -572,6 +573,7 @@ function applyLanguage() {
     button.onclick = () => {
       language = language === 'pt' ? 'en' : 'pt';
       try { localStorage.setItem('crivo-language', language); } catch { /* private mode */ }
+      window.dispatchEvent(new Event('crivo:language'));
       applyLanguage();
     };
   });

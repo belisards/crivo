@@ -18,6 +18,7 @@ root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
     store = Store(Path(tmp) / 'protocol.sqlite')
     config = json.loads((root / 'examples/protocol.json').read_text())
+    config['method'] = 'scoping_ugc'
     config['custom'] = {'nested': [False, None, 7, {'literal': '<safe>'}]}
     config['pcc']['extra'] = {'preserve': [1, 2]}
     config['criteria']['nested'] = {'years': [2020, 2026], 'include': False}
@@ -99,6 +100,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert snapshot['queries'][0]['query'] == terms
             assert snapshot['queries'][1]['source'] == 'custom-catalog'
             assert snapshot['queries'][1]['parameters'] == {'max_results': 75, 'filter': 'type:article'}
+            assert snapshot['method_snapshot'] == before['method_snapshot']
+            assert revised['parent_run_id'] == run
             assert snapshot['custom'] == config['custom']
             assert snapshot['criteria']['nested'] == config['criteria']['nested']
             assert store.run(run)['snapshot'] == before
